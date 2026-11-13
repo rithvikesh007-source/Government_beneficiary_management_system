@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="GSBMS emblem">
+  <defs>
+    <linearGradient id="brandBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1250b0"/>
+      <stop offset="1" stop-color="#062a5e"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="11" fill="url(#brandBg)"/>
+  <path d="M24 9.5 36.5 14.7v9.6c0 7.4-5.2 12.6-12.5 14.7-7.3-2.1-12.5-7.3-12.5-14.7v-9.6z"
+        fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M18 26.5h12M18 22.5h12M21.5 18.5h5"
+        stroke="#8fd8cf" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

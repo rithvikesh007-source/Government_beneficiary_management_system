@@ -1,0 +1,3 @@
+# GSBMS is an internal academic prototype. Nothing is indexed.
+User-agent: *
+Disallow: /

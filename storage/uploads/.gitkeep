@@ -1,0 +1,2 @@
+# Uploaded beneficiary documents are stored here at runtime.
+# This directory is outside the static web root and is never committed.

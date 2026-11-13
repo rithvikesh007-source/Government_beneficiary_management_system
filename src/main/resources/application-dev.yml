@@ -1,0 +1,15 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+app:
+  seed-demo-data: true
+  page-access:
+    enabled: true
+
+logging:
+  level:
+    com.gsbms: DEBUG
+    org.hibernate.SQL: WARN

@@ -1,0 +1,60 @@
+spring:
+  application:
+    name: gsbms
+  profiles:
+    active: ${APP_PROFILE:dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/gsbms?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8}
+    username: ${DB_USERNAME:gsbms_app}
+    password: ${DB_PASSWORD:App!Dev2026#Gsbms}
+    hikari:
+      pool-name: gsbms-pool
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 12MB
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      timeout: ${APP_SESSION_TIMEOUT:30m}
+      cookie:
+        name: GSBMS_SESSION
+        http-only: true
+        same-site: lax
+        secure: ${APP_COOKIE_SECURE:false}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+app:
+  version: 0.1.0
+  upload-dir: ${APP_UPLOAD_DIR:./storage/uploads}
+  documents:
+    max-size-mb: ${APP_DOC_MAX_MB:5}
+    allowed-extensions: pdf,jpg,jpeg,png
+  seed-demo-data: ${APP_SEED_DEMO_DATA:false}
+  page-access:
+    enabled: true
+
+logging:
+  level:
+    root: INFO
+    com.gsbms: INFO

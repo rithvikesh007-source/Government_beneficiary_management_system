@@ -1,0 +1,16 @@
+package com.gsbms.domain.enums;
+
+/** Categories of in-app notification. */
+public enum NotificationType {
+    APPLICATION_SUBMITTED,
+    DOCUMENT_VERIFIED,
+    DOCUMENT_REJECTED,
+    CORRECTION_REQUESTED,
+    APPLICATION_VERIFIED,
+    APPLICATION_APPROVED,
+    APPLICATION_REJECTED,
+    DISBURSEMENT_RECORDED,
+    ACCOUNT_STATUS_CHANGED,
+    ROLE_CHANGED,
+    SYSTEM
+}

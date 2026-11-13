@@ -18,8 +18,9 @@ disbursement, notifications and reporting.
 |---|---|---|
 | 0 | Portable toolchain + MySQL instance | **Complete** |
 | 1 | Project setup, database connectivity, security baseline, UI foundation | **Complete** |
-| 2 | Database schema, JPA entities, repositories | Next — awaiting approval |
-| 3–12 | Authentication/RBAC, business modules, testing, deployment | Planned |
+| 2 | Database schema, JPA entities, repositories, fictional seed data | **Complete — awaiting approval** |
+| 3 | Authentication, seven-role RBAC, user management | Next |
+| 4–12 | Business modules, testing, deployment | Planned |
 
 Detailed plan and design decisions: [`docs/00-project-plan.md`](docs/00-project-plan.md).
 Phase tracking: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
@@ -76,7 +77,10 @@ scripts\start-db.cmd
 #    (prompts for the MySQL root password)
 & "$env:LOCALAPPDATA\gsbms-tools\mysql\bin\mysql.exe" -u root -p < database\00-create-database.sql
 
-# 3. Run the application
+# 3. Apply the schema (drops and recreates the 14 GSBMS tables; prompts)
+scripts\apply-schema.cmd
+
+# 4. Run the application (dev profile validates the schema and seeds demo data)
 scripts\dev.cmd spring-boot:run
 ```
 
@@ -95,6 +99,25 @@ These are **development-only** credentials. Override them with the `DB_URL`,
 `DB_USERNAME` and `DB_PASSWORD` environment variables; production configuration
 (`application-prod.yml`) has no defaults and fails fast if they are missing.
 
+### Demo sign-in accounts
+
+The `dev` profile seeds a fictional data set (`app.seed-demo-data=true`). Seed
+data is skipped automatically if any user account already exists.
+
+| Username | Password | Role |
+|---|---|---|
+| `admin` | `Admin@2026` | Administrator |
+| `officer` | `Officer@2026` | Scheme Officer |
+| `verifier` | `Verifier@2026` | Verifier |
+| `disbursement` | `Disburse@2026` | Disbursement Officer |
+| `reports` | `Reports@2026` | Report Officer |
+| `deo` | `Deo@2026` | Data Entry Operator |
+| `beneficiary1` | `Beneficiary@2026` | Beneficiary (Ananya Krishnan) |
+| `beneficiary2` | `Beneficiary@2026` | Beneficiary (Vikram Desai) |
+
+Sign-in itself is delivered in Phase 3; until then these accounts exist only in
+the database and cannot be used through the UI.
+
 ---
 
 ## Verifying the build
@@ -105,6 +128,8 @@ scripts\dev.cmd test
 
 # Or run individual suites
 scripts\dev.cmd test -Dtest=SecurityBaselineTest
+scripts\dev.cmd test -Dtest=RepositoryIntegrationTest
+scripts\dev.cmd test -Dtest=DemoDataSeederTest
 
 # Health check against a running instance
 curl.exe http://localhost:8080/api/health
@@ -138,9 +163,27 @@ Expected health response:
 | `APP_DOC_MAX_MB` | `5` | Per-file upload limit |
 | `APP_SESSION_TIMEOUT` | `30m` | |
 | `APP_COOKIE_SECURE` | `false` | Must be `true` behind HTTPS |
-| `APP_SEED_DEMO_DATA` | `false` | Enabled in the `dev` profile from Phase 2 |
+| `APP_SEED_DEMO_DATA` | `true` in dev | Seeds fictional demo data; skipped if users exist |
 
 See [`.env.example`](.env.example) for a complete template.
+
+---
+
+## Database and demo data (Phase 2)
+
+- 14 InnoDB tables defined in [`database/schema.sql`](database/schema.sql):
+  roles, accounts, beneficiaries, schemes, configurable eligibility rules and
+  required documents, applications, append-only history, versioned documents,
+  disbursements, notifications, audit events and typed settings.
+- `spring.jpa.hibernate.ddl-auto=validate` — the app refuses to start if the
+  entities drift from the schema. Apply schema changes with
+  `scripts\apply-schema.cmd`; it uses the migrator account and prompts before
+  dropping tables.
+- A generated column plus unique key guarantees at most one live application per
+  beneficiary and scheme, while still allowing a new claim after a terminal
+  outcome. See [`docs/02-database-design.md`](docs/02-database-design.md).
+- The `dev` profile seeds a complete fictional data set covering all seven roles
+  and all fourteen application states. Passwords are BCrypt cost 12.
 
 ---
 
@@ -166,30 +209,36 @@ SE_project/
 ├── pom.xml · mvnw · mvnw.cmd · .mvn/
 ├── docs/                    design, API and test documentation
 ├── database/                schema and database bootstrap scripts
-├── scripts/                 portable toolchain and database helpers
+├── scripts/                 portable toolchain, database and schema helpers
 ├── storage/uploads/         runtime document storage (gitignored)
 └── src/
     ├── main/java/com/gsbms/
-    │   ├── config/          security and web configuration
+    │   ├── config/          security, web config and demo data seeder
     │   ├── controller/      REST controllers
+    │   ├── domain/enums/    role, status, type and action enums
     │   ├── dto/             request/response/common objects
+    │   ├── entity/          JPA entities
+    │   ├── repository/      Spring Data repositories
     │   ├── security/        filters, handlers, API error writer
     │   └── GsbmsApplication.java
     ├── main/resources/
     │   ├── application*.yml profiles
     │   └── static/          HTML pages, CSS, ES-module JavaScript
-    └── test/java/com/gsbms/ unit and integration tests
+    └── test/java/com/gsbms/ unit, repository and integration tests
 ```
 
 ---
 
-## Known limitations at Phase 1
+## Known limitations at Phase 2
 
-- User accounts, roles and sign-in are implemented in Phase 3; only the public status
-  page is reachable before then.
-- No database tables exist yet beyond the MySQL system schema; the domain schema is
-  delivered in Phase 2.
-- The status page is a temporary landing page and becomes the sign-in page in Phase 3.
+- User sign-in and role enforcement at the HTTP layer are implemented in Phase 3.
+  The seeded accounts and roles exist in the database but there is no login form yet.
+- The status page remains a temporary landing page.
+- `database/schema.sql` is a development reset script, not a versioned migration set.
+- Uploaded document handling is limited to seeded placeholder files; real upload,
+  validation and authorised downloads arrive in Phase 7.
+- Automated eligibility is not implemented yet; the rule rows and result columns are
+  in place for Phase 8.
 
 ---
 
@@ -198,7 +247,8 @@ SE_project/
 | Document | Contents |
 |---|---|
 | [`docs/00-project-plan.md`](docs/00-project-plan.md) | Architecture, ER design, permission matrix, workflow, phase plan |
-| [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) | Phase checklist and file inventory |
+| [`docs/02-database-design.md`](docs/02-database-design.md) | Schema, constraints, duplicate-application guard, seed data |
+| [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) | Phase checklist, file inventory and verification logs |
 
 ---
 

@@ -14,9 +14,9 @@ Last updated: 2026-11-13
 | 1 | Frontend foundation (tokens, layout, components, API client) | Complete | ES modules, CSP-compatible |
 | 1 | Live status page (no mock data) | Complete | Calls `/api/health` |
 | 1 | Reproducible scripts and documentation | Complete | `scripts/`, `README.md` |
-| 2 | Schema, 14 tables, constraints, indexes | Pending | Awaiting Phase 1 approval |
-| 2 | JPA entities, repositories, seed data | Pending | |
-| 3 | Authentication, 7 roles, user management | Pending | |
+| 2 | Schema, 14 tables, constraints, indexes | Complete | `database/schema.sql`, applied to MySQL 8.0.44 |
+| 2 | JPA entities, repositories, seed data | Complete | 18 enums, 14 entities, 13 repositories, opt-in seeder |
+| 3 | Authentication, 7 roles, user management | Next | Awaiting Phase 2 approval |
 | 4 | Beneficiary management | Pending | |
 | 5 | Scheme management | Pending | |
 | 6 | Application workflow | Pending | |
@@ -81,6 +81,47 @@ Last updated: 2026-11-13
 | `.env.example` | Environment variable template |
 | `.gitignore` | Excludes build output, uploads, secrets |
 
+## Phase 2 file inventory
+
+### Schema and domain model
+
+| File | Purpose |
+|---|---|
+| `database/schema.sql` | Authoritative MySQL 8 DDL: 14 tables, CHECKs, indexes, FKs, generated duplicate guard |
+| `src/main/java/com/gsbms/domain/enums/*.java` | 18 enums mirroring database value sets (roles, states, outcomes, actions, settings) |
+| `src/main/java/com/gsbms/entity/AuditableEntity.java` | Microsecond-truncated `created_at` / `updated_at` |
+| `src/main/java/com/gsbms/entity/Role.java`, `UserAccount.java` | Roles and login identities with BCrypt hashes |
+| `src/main/java/com/gsbms/entity/Beneficiary.java` | Citizen record, optional account link, computed age |
+| `src/main/java/com/gsbms/entity/Scheme.java`, `SchemeEligibilityRule.java`, `SchemeRequiredDocument.java` | Scheme catalogue and configurable rule/document sets |
+| `src/main/java/com/gsbms/entity/Application.java`, `ApplicationHistory.java` | Claim state, frozen snapshot, append-only timeline |
+| `src/main/java/com/gsbms/entity/Document.java`, `Benefit.java` | Versioned document metadata and disbursement instalments |
+| `src/main/java/com/gsbms/entity/Notification.java`, `AuditEvent.java`, `SystemSetting.java` | Notifications, audit log, typed settings |
+
+### Repositories
+
+| File | Purpose |
+|---|---|
+| `RoleRepository`, `UserAccountRepository` | Role lookup, case-insensitive login lookup with roles, role-scoped staff lists |
+| `BeneficiaryRepository` | Code/account lookup, duplicate detection, filtered directory search |
+| `SchemeRepository`, `SchemeEligibilityRuleRepository`, `SchemeRequiredDocumentRepository` | Catalogue queries and explicit rule/document loading |
+| `ApplicationRepository` | Status/verifier/officer queues, counts, dashboard and scheme aggregates |
+| `ApplicationHistoryRepository` | Ordered timeline with actor fetch |
+| `DocumentRepository` | Current versions, max version number, stored-name uniqueness |
+| `BenefitRepository` | Instalment listing and disbursement totals |
+| `NotificationRepository` | Unread counts, latest messages, mark-all-read |
+| `AuditEventRepository` | Filtered audit pages |
+| `SystemSettingRepository` | Ordered configuration list |
+
+### Seed data and tooling
+
+| File | Purpose |
+|---|---|
+| `src/main/java/com/gsbms/config/DemoDataSeeder.java` | Fictional 7-role/8-user/10-beneficiary/6-scheme/14-application data set |
+| `scripts/apply-schema.cmd` | Confirmation-guarded schema reset using the migrator account |
+| `docs/02-database-design.md` | Table catalogue, relationships, guard proof, seed inventory |
+| `src/test/java/com/gsbms/repository/RepositoryIntegrationTest.java` | H2 round-trip and query tests |
+| `src/test/java/com/gsbms/config/DemoDataSeederTest.java` | Seed volume, coverage, credential and idempotency tests |
+
 ## Verification log (Phase 1)
 
 | Check | Result |
@@ -99,9 +140,29 @@ Last updated: 2026-11-13
 | Lighthouse SEO | 83 → fixed by adding `robots.txt` (verified 200, `text/plain`) |
 | `/robots.txt` public, `/api/schemes` still 401 | Pass |
 
-**Test totals:** 6 tests, 0 failures, 0 errors.
+**Test totals:** 6 tests, 0 failures, 0 errors (Phase 1).
+
+## Verification log (Phase 2)
+
+| Check | Result |
+|---|---|
+| Apply `database/schema.sql` with `gsbms_migrator` | Pass — 14 tables created |
+| Hibernate `ddl-auto=validate` against MySQL 8.0.44 | Pass — entity mapping matches DDL |
+| Dev profile starts and seeds demo data | Pass — 8 users, 10 beneficiaries, 6 schemes, 14 applications, 35 documents, 5 benefits |
+| Seed covers every `ApplicationStatus` | Pass — exactly one application per state |
+| Password hashes | Pass — all `$2a$12$...`; `Admin@2026` and `Beneficiary@2026` match |
+| Live duplicate application insert | Pass — rejected with `ERROR 1062 ... uk_application_one_active` |
+| Terminal duplicate application insert | Pass — allowed with `active_pair = NULL` |
+| Current-version document counts per application | Pass — matching configured/uploaded states |
+| `RepositoryIntegrationTest` | Pass — 4 tests |
+| `DemoDataSeederTest` | Pass — 6 tests, including idempotent rerun |
+| Full test suite (`scripts\dev.cmd test`) | Pass — 16 tests, 0 failures, 0 errors |
+| Packaged JAR starts with `dev` profile | Pass — `/api/health` reports `database: UP` |
+
+**Test totals:** 16 tests, 0 failures, 0 errors.
 
 ## Next phase
 
-Phase 2 — database development: complete `database/schema.sql` (14 tables, generated
-column duplicate guard, indexes, FKs), JPA entities, repositories, and dev seed data.
+Phase 3 — authentication and user management: database-backed user directory,
+session sign-in/sign-out, seven-role authorisation rules, password change and
+account administration, with MockMvc coverage for every protected route.

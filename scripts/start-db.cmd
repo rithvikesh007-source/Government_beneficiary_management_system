@@ -11,9 +11,9 @@ if not exist "%GSBMS_TOOLS%\mysql\bin\mysqld.exe" (
     exit /b 1
 )
 
-netstat -an | find /I "127.0.0.1:3306" | find /I "LISTENING" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0db-status.ps1"
 if %ERRORLEVEL% EQU 0 (
-    echo MySQL is already listening on 127.0.0.1:3306.
+    echo MySQL is already accepting connections on 127.0.0.1:3306.
     exit /b 0
 )
 
@@ -22,7 +22,7 @@ start "GSBMS MySQL" /MIN "%GSBMS_TOOLS%\mysql\bin\mysqld.exe" --defaults-file="%
 
 for /L %%i in (1,1,45) do (
     timeout /t 1 /nobreak >nul
-    netstat -an | find /I "127.0.0.1:3306" | find /I "LISTENING" >nul 2>&1
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0db-status.ps1"
     if not errorlevel 1 goto ready
 )
 

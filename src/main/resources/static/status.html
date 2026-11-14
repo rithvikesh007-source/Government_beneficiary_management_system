@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="Government Scheme Beneficiary Management System — academic prototype">
+    <title>System status — GSBMS</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/components.css">
+</head>
+<body class="status-page">
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="site-header">
+    <a class="brand brand--link" href="/">
+        <img src="/assets/logo.svg" alt="" width="44" height="44">
+        <div>
+            <p class="brand__eyebrow">Academic prototype · Fictional data</p>
+            <p class="brand__title">GSBMS</p>
+        </div>
+    </a>
+    <div class="row">
+        <span class="pill pill--info">Phase 3 · Accounts &amp; access</span>
+        <a class="btn btn--secondary" href="/index.html">Sign in</a>
+    </div>
+</header>
+
+<main id="main" class="status-main">
+    <section class="hero">
+        <h1>Government Scheme Beneficiary Management System</h1>
+        <p class="lede">
+            A centralised platform for beneficiary registration, scheme discovery, application
+            processing, document verification, approval and benefit disbursement.
+        </p>
+    </section>
+
+    <section class="card status-card" aria-labelledby="status-heading">
+        <div class="card__header">
+            <div>
+                <h2 id="status-heading">System status</h2>
+                <p class="muted small">Live checks performed against the running backend.</p>
+            </div>
+            <button id="refresh-btn" class="btn btn--secondary" type="button">
+                <span id="refresh-spinner" class="btn__spinner" hidden aria-hidden="true"></span>
+                Refresh status
+            </button>
+        </div>
+
+        <dl class="status-list">
+            <div class="status-row">
+                <dt>Application API</dt>
+                <dd><span id="api-state" class="badge badge--neutral">Checking…</span></dd>
+            </div>
+            <div class="status-row">
+                <dt>Database (MySQL)</dt>
+                <dd><span id="db-state" class="badge badge--neutral">Checking…</span></dd>
+            </div>
+            <div class="status-row">
+                <dt>Build</dt>
+                <dd><span id="version-state" class="badge badge--neutral">Checking…</span></dd>
+            </div>
+        </dl>
+
+        <p class="status-meta">Last checked <span id="last-checked">—</span></p>
+
+        <div id="status-error" class="alert alert--danger" role="alert" hidden></div>
+    </section>
+
+    <div class="grid grid--2">
+        <section class="card" aria-labelledby="implemented-heading">
+            <h2 id="implemented-heading">Implemented in this build</h2>
+            <ul class="check-list">
+                <li>Spring Boot 3 application with layered architecture and MySQL 8 persistence</li>
+                <li>Session sign-in, CSRF protection, BCrypt hashing and account lockout</li>
+                <li>Seven roles with database-backed permissions and page-level protection</li>
+                <li>Administrator user, role, status and password-reset management</li>
+                <li>Public beneficiary self-registration with linked citizen records</li>
+                <li>Responsive application shell and shared design system</li>
+            </ul>
+        </section>
+
+        <section class="card" aria-labelledby="boundaries-heading">
+            <h2 id="boundaries-heading">Prototype boundaries</h2>
+            <p class="small muted">
+                This is an academic software prototype. All beneficiaries, schemes and staff records
+                are fictional. The system is not connected to any government database, does not
+                perform identity verification, and no automated eligibility result constitutes an
+                official decision.
+            </p>
+            <p class="small muted">
+                Scheme management, applications, document verification, disbursement and reports
+                are delivered in subsequent phases and will appear here as they become available.
+            </p>
+        </section>
+    </div>
+</main>
+
+<footer class="site-footer">
+    <p>GSBMS v0.1.0 · Academic prototype · Fictional data only · Not an official government system</p>
+</footer>
+
+<div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+<script type="module" src="/js/pages/health.js"></script>
+</body>
+</html>

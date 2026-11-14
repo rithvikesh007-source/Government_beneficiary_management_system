@@ -24,6 +24,8 @@ public interface BeneficiaryRepository extends JpaRepository<Beneficiary, Long> 
 
     boolean existsByUserAccountId(Long userAccountId);
 
+    long countByBeneficiaryCodeStartingWith(String prefix);
+
     boolean existsByPhoneAndDateOfBirth(String phone, LocalDate dateOfBirth);
 
     long countByStatus(BeneficiaryStatus status);

@@ -18,9 +18,9 @@ disbursement, notifications and reporting.
 |---|---|---|
 | 0 | Portable toolchain + MySQL instance | **Complete** |
 | 1 | Project setup, database connectivity, security baseline, UI foundation | **Complete** |
-| 2 | Database schema, JPA entities, repositories, fictional seed data | **Complete — awaiting approval** |
-| 3 | Authentication, seven-role RBAC, user management | Next |
-| 4–12 | Business modules, testing, deployment | Planned |
+| 2 | Database schema, JPA entities, repositories, fictional seed data | **Complete** |
+| 3 | Authentication, seven-role RBAC, user management | **Complete** |
+| 4–12 | Business modules, testing, deployment | In progress |
 
 Detailed plan and design decisions: [`docs/00-project-plan.md`](docs/00-project-plan.md).
 Phase tracking: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
@@ -84,8 +84,8 @@ scripts\apply-schema.cmd
 scripts\dev.cmd spring-boot:run
 ```
 
-Open <http://localhost:8080>. The status page performs a real API and database
-health check.
+Open <http://localhost:8080> and sign in with one of the demo accounts below.
+The status page (`/status.html`) performs a real API and database health check.
 
 ### Development database credentials
 
@@ -115,8 +115,10 @@ data is skipped automatically if any user account already exists.
 | `beneficiary1` | `Beneficiary@2026` | Beneficiary (Ananya Krishnan) |
 | `beneficiary2` | `Beneficiary@2026` | Beneficiary (Vikram Desai) |
 
-Sign-in itself is delivered in Phase 3; until then these accounts exist only in
-the database and cannot be used through the UI.
+Sign-in, public beneficiary registration and administrator user management are
+available through the web application. Staff accounts are created by an
+administrator; beneficiary accounts can self-register while the
+`auth.self-registration-enabled` setting is `true`.
 
 ---
 
@@ -229,11 +231,11 @@ SE_project/
 
 ---
 
-## Known limitations at Phase 2
+## Known limitations at Phase 3
 
-- User sign-in and role enforcement at the HTTP layer are implemented in Phase 3.
-  The seeded accounts and roles exist in the database but there is no login form yet.
-- The status page remains a temporary landing page.
+- Business modules (beneficiaries, schemes, applications, documents, disbursement,
+  notifications and reports) are delivered in Phases 4–10. Their navigation entries
+  appear as the pages are implemented.
 - `database/schema.sql` is a development reset script, not a versioned migration set.
 - Uploaded document handling is limited to seeded placeholder files; real upload,
   validation and authorised downloads arrive in Phase 7.

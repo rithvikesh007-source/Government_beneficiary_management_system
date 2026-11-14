@@ -1,0 +1,65 @@
+package com.gsbms.integration;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * Verifies that page-level role protection is enforced by the security filter
+ * chain, not by JavaScript. Unauthorised page requests are redirected to the
+ * shared 403 page before any page content is served.
+ */
+@SpringBootTest(properties = {
+        "app.page-access.enabled=true",
+        "spring.datasource.url=jdbc:h2:mem:gsbms_pages;MODE=MySQL;"
+                + "DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
+})
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class PageAccessSecurityTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    @DisplayName("An administrator can open the user-management page")
+    @WithMockUser(roles = "ADMINISTRATOR")
+    void administratorCanOpenAdminPage() throws Exception {
+        mockMvc.perform(get("/pages/admin/users.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A beneficiary is redirected away from an administrator page")
+    @WithMockUser(roles = "BENEFICIARY")
+    void beneficiaryCannotOpenAdminPage() throws Exception {
+        mockMvc.perform(get("/pages/admin/users.html"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pages/shared/403.html"));
+    }
+
+    @Test
+    @DisplayName("An administrator is redirected away from a beneficiary-only page")
+    @WithMockUser(roles = "ADMINISTRATOR")
+    void administratorCannotOpenBeneficiaryPage() throws Exception {
+        mockMvc.perform(get("/pages/beneficiary/home.html"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pages/shared/403.html"));
+    }
+
+    @Test
+    @DisplayName("Unauthenticated page requests are sent to the sign-in page")
+    void anonymousPageRequestRedirectsToSignIn() throws Exception {
+        mockMvc.perform(get("/pages/admin/users.html"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/index.html?session=expired"));
+    }
+}

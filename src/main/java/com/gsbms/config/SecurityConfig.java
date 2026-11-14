@@ -3,17 +3,26 @@ package com.gsbms.config;
 import com.gsbms.security.CsrfCookieFilter;
 import com.gsbms.security.RestAccessDeniedHandler;
 import com.gsbms.security.RestAuthenticationEntryPoint;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.DefaultAuthenticationEventPublisher;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
@@ -21,22 +30,28 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 /**
  * Central security configuration.
  *
- * <p>Phase 1 establishes the secure baseline: session based authentication,
- * CSRF protection with a readable token cookie, security headers, JSON 401/403
- * responses, and BCrypt password hashing. The authentication endpoints and
- * role rules are added in Phase 3.</p>
+ * <p>Session-based authentication with a database-backed principal, CSRF
+ * protection using a readable token cookie, role-scoped page access and JSON
+ * 401/403 responses for API callers. Sign-in, registration and password
+ * changes are implemented by {@code AuthController}.</p>
  */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    /** Static assets and the public status page. Everything else requires a session. */
+    /** Static assets and the public sign-in/registration/status pages. */
     private static final String[] PUBLIC_PATHS = {
-            "/", "/index.html", "/status.html", "/favicon.ico", "/error", "/robots.txt",
-            "/css/**", "/js/**", "/assets/**",
+            "/", "/index.html", "/register.html", "/status.html", "/favicon.ico", "/error",
+            "/robots.txt", "/css/**", "/js/**", "/assets/**",
             "/pages/shared/403.html", "/pages/shared/404.html"
     };
+
+    private final boolean pageAccessEnabled;
+
+    public SecurityConfig(@Value("${app.page-access.enabled:true}") boolean pageAccessEnabled) {
+        this.pageAccessEnabled = pageAccessEnabled;
+    }
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -44,8 +59,27 @@ public class SecurityConfig {
     }
 
     @Bean
+    public SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(UserDetailsService userDetailsService,
+                                                       PasswordEncoder passwordEncoder,
+                                                       ApplicationEventPublisher eventPublisher) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
+        provider.setPasswordEncoder(passwordEncoder);
+        provider.setHideUserNotFoundExceptions(true);
+
+        ProviderManager manager = new ProviderManager(provider);
+        manager.setAuthenticationEventPublisher(new DefaultAuthenticationEventPublisher(eventPublisher));
+        return manager;
+    }
+
+    @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
             RestAuthenticationEntryPoint authenticationEntryPoint,
             RestAccessDeniedHandler accessDeniedHandler) throws Exception {
 
@@ -56,11 +90,29 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
-                        .requestMatchers(PUBLIC_PATHS).permitAll()
-                        .requestMatchers("/api/**").authenticated()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(PUBLIC_PATHS).permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/health", "/api/auth/csrf",
+                                    "/api/auth/registration-status").permitAll()
+                            .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register")
+                            .permitAll();
+
+                    if (pageAccessEnabled) {
+                        auth.requestMatchers("/pages/admin/**").hasRole("ADMINISTRATOR")
+                                .requestMatchers("/pages/beneficiary/**").hasRole("BENEFICIARY")
+                                .requestMatchers("/pages/deo/**").hasRole("DATA_ENTRY_OPERATOR")
+                                .requestMatchers("/pages/verifier/**").hasRole("VERIFIER")
+                                .requestMatchers("/pages/officer/**").hasRole("SCHEME_OFFICER")
+                                .requestMatchers("/pages/disbursement/**").hasRole("DISBURSEMENT_OFFICER")
+                                .requestMatchers("/pages/reports/**").hasRole("REPORT_OFFICER")
+                                .requestMatchers("/pages/shared/**", "/app.html").authenticated();
+                    }
+
+                    auth.requestMatchers("/api/**").authenticated()
+                            .anyRequest().authenticated();
+                })
+                .securityContext(context -> context
+                        .securityContextRepository(securityContextRepository))
                 .sessionManagement(session -> session
                         .sessionFixation(fixation -> fixation.migrateSession()))
                 .exceptionHandling(ex -> ex

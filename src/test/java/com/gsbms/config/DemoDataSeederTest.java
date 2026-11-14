@@ -98,7 +98,9 @@ class DemoDataSeederTest {
         assertThat(beneficiaryRepository.count()).isEqualTo(10);
         assertThat(notificationRepository.count()).isEqualTo(14);
         assertThat(auditEventRepository.count()).isEqualTo(15);
-        assertThat(systemSettingRepository.count()).isEqualTo(8);
+        assertThat(systemSettingRepository.count()).isEqualTo(10);
+        assertThat(systemSettingRepository.findById("auth.self-registration-enabled")
+                .orElseThrow().getSettingValue()).isEqualTo("true");
     }
 
     @Test

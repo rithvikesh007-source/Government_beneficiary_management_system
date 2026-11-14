@@ -54,4 +54,32 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
             order by u.fullName asc
             """)
     List<UserAccount> findByRole(@Param("role") RoleCode role, @Param("status") UserStatus status);
+
+    /**
+     * Administrator directory search. An empty search string disables text
+     * filtering; role and status filters are optional. Roles are loaded lazily
+     * inside the service transaction because a fetch join combined with paging
+     * would force Hibernate to paginate in memory.
+     */
+    @Query("""
+            select u from UserAccount u
+            where (:search = ''
+                   or lower(u.username) like lower(concat('%', :search, '%'))
+                   or lower(u.fullName) like lower(concat('%', :search, '%'))
+                   or lower(u.email) like lower(concat('%', :search, '%')))
+              and (:status is null or u.status = :status)
+              and (:role is null or exists (select 1 from u.roles r where r.code = :role))
+            order by u.fullName asc, u.username asc
+            """)
+    Page<UserAccount> search(@Param("search") String search,
+                             @Param("status") UserStatus status,
+                             @Param("role") RoleCode role,
+                             Pageable pageable);
+
+    @Query("""
+            select count(distinct u) from UserAccount u
+            join u.roles r
+            where r.code = :role and u.status = :status
+            """)
+    long countByRoleAndStatus(@Param("role") RoleCode role, @Param("status") UserStatus status);
 }

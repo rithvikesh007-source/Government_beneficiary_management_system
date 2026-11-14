@@ -1,6 +1,6 @@
 # GSBMS — Project Status
 
-Last updated: 2026-11-13
+Last updated: 2026-11-14
 
 ## Phase checklist
 
@@ -16,8 +16,8 @@ Last updated: 2026-11-13
 | 1 | Reproducible scripts and documentation | Complete | `scripts/`, `README.md` |
 | 2 | Schema, 14 tables, constraints, indexes | Complete | `database/schema.sql`, applied to MySQL 8.0.44 |
 | 2 | JPA entities, repositories, seed data | Complete | 18 enums, 14 entities, 13 repositories, opt-in seeder |
-| 3 | Authentication, 7 roles, user management | Next | Awaiting Phase 2 approval |
-| 4 | Beneficiary management | Pending | |
+| 3 | Authentication, 7 roles, user management | Complete | Session auth, CSRF, lockout, admin CRUD, self-registration, sign-in/register/app UI |
+| 4 | Beneficiary management | Next | |
 | 5 | Scheme management | Pending | |
 | 6 | Application workflow | Pending | |
 | 7 | Document management | Pending | |
@@ -161,7 +161,58 @@ Last updated: 2026-11-13
 
 **Test totals:** 16 tests, 0 failures, 0 errors.
 
+## Phase 3 file inventory
+
+### Backend
+
+| File | Purpose |
+|---|---|
+| `security/AppUserDetails.java`, `security/DatabaseUserDetailsService.java`, `security/CurrentUser.java` | Database-backed principal, role authorities, current-user lookup |
+| `service/AuthService.java` | Sign-in, public beneficiary registration, self password change |
+| `service/UserManagementService.java` | Admin user CRUD, role replacement, status changes, temporary-password reset and self-lockout guards |
+| `service/AuthenticationEventsListener.java` | Successful/failed sign-in tracking, configurable temporary lockout |
+| `service/PasswordPolicy.java` | Shared password composition policy |
+| `controller/AuthController.java`, `controller/UserController.java`, `controller/RoleController.java` | Auth session endpoints, admin account directory, role lookup |
+| `dto/auth/*`, `dto/user/*`, `dto/common/PageResponse.java` | Request/response contracts |
+| `config/SecurityConfig.java` | Session context, JSON auth manager, public paths, role-scoped page rules |
+| `config/DemoDataSeeder.java` | Settings ensured on every start without overwriting administrator values |
+
+### Frontend
+
+| File | Purpose |
+|---|---|
+| `static/index.html` + `js/pages/login.js` | Sign-in page with live registration availability |
+| `static/register.html` + `js/pages/register.js` | Public beneficiary self-registration |
+| `static/app.html` + `js/pages/app.js` | Authenticated overview, role summary and password change |
+| `static/pages/admin/users.html` + `js/pages/admin-users.js` | User directory, filters, create/edit, roles, status and temporary password dialogs |
+| `static/status.html` | Moved public status page, linked from sign-in |
+| `static/js/core/auth.js`, `static/js/core/shell.js` | Session helpers, role-aware navigation, logout |
+| `static/css/layout.css`, `static/css/components.css` | Auth/app shells, tables, filters, pagination and dialogs |
+
+## Verification log (Phase 3)
+
+| Check | Result |
+|---|---|
+| Compile with JDK 17 | Pass |
+| All seven seeded roles authenticate through `/api/auth/login` | Pass — `AuthenticationAndUserManagementTest` |
+| CSRF required for sign-in/logout; session invalidated on logout | Pass |
+| Failed-attempt temporary lock | Pass — configurable threshold and duration |
+| Administrator creates, updates, re-roles, deactivates and resets a staff account | Pass |
+| Administrator cannot change own status/roles or reset own password | Pass |
+| Beneficiary role restrictions on staff accounts and linked profiles | Pass |
+| Public registration creates linked beneficiary with generated code | Pass |
+| Self-registration can be disabled by setting | Pass |
+| Password policy and current-password requirement | Pass |
+| Page-level role protection (`/pages/admin/**`, `/app.html`) | Pass — `PageAccessSecurityTest` |
+| Full test suite | Pass — 33 tests, 0 failures, 0 errors |
+
 ## Next phase
+
+Phase 4 — beneficiary management: DEO/admin directory, registration form,
+search and status control, beneficiary self-profile, audit coverage and
+role/ownership tests.
+
+## Next phase (historical)
 
 Phase 3 — authentication and user management: database-backed user directory,
 session sign-in/sign-out, seven-role authorisation rules, password change and

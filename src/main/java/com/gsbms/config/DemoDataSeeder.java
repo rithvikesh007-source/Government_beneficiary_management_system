@@ -137,6 +137,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         Map<RoleCode, Role> roles = ensureRoles();
+        ensureSettings();
         long existingUsers = userAccountRepository.count();
         if (existingUsers > 0) {
             log.info("Demo seed skipped: {} user account(s) already present.", existingUsers);
@@ -655,7 +656,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                 null, null, true);
 
         // ------------------------------------------------------------------
-        // Audit trail and system settings
+        // Audit trail
         // ------------------------------------------------------------------
         audit(admin, AuditAction.USER_CREATED, "UserAccount", admin.getId(), "admin");
         audit(admin, AuditAction.USER_CREATED, "UserAccount", officer.getId(), "officer");
@@ -672,25 +673,6 @@ public class DemoDataSeeder implements ApplicationRunner {
         audit(officer, AuditAction.DECISION_APPROVED, "Application", a7.getId(), a7.getApplicationNo());
         audit(disbursement, AuditAction.DISBURSEMENT_RECORDED, "Application", a1.getId(), a1.getApplicationNo());
         audit(disbursement, AuditAction.DISBURSEMENT_RECORDED, "Application", a13.getId(), a13.getApplicationNo());
-
-        setting("application.number.prefix", "APP-2026", SettingValueType.STRING,
-                "Prefix used when generating application numbers.");
-        setting("documents.max.size.mb", "5", SettingValueType.INT,
-                "Maximum upload size per document, in megabytes.");
-        setting("documents.allowed.extensions", "pdf,jpg,jpeg,png", SettingValueType.STRING,
-                "File extensions accepted for uploaded documents.");
-        setting("eligibility.advisory.notice",
-                "Automated eligibility results are advisory only and are not an official decision.",
-                SettingValueType.STRING,
-                "Notice shown wherever an automated eligibility result is displayed.");
-        setting("session.idle.timeout.minutes", "30", SettingValueType.INT,
-                "Idle session timeout in minutes.");
-        setting("notifications.poll.interval.seconds", "30", SettingValueType.INT,
-                "How often the notification badge polls for unread messages.");
-        setting("security.max.failed.logins", "5", SettingValueType.INT,
-                "Failed sign-in attempts allowed before a temporary lock.");
-        setting("reports.export.max.rows", "10000", SettingValueType.INT,
-                "Maximum number of rows a CSV export may contain.");
 
         log.info("Demo seed complete: 8 users, 10 beneficiaries, 6 schemes, 14 applications, "
                 + "5 disbursement records.");
@@ -709,6 +691,36 @@ public class DemoDataSeeder implements ApplicationRunner {
             roles.put(code, role);
         }
         return roles;
+    }
+
+    /**
+     * Creates any missing system settings. This runs on every start so that new
+     * keys are added to an existing database; values already set by an
+     * administrator are never overwritten.
+     */
+    private void ensureSettings() {
+        setting("application.number.prefix", "APP-2026", SettingValueType.STRING,
+                "Prefix used when generating application numbers.");
+        setting("documents.max.size.mb", "5", SettingValueType.INT,
+                "Maximum upload size per document, in megabytes.");
+        setting("documents.allowed.extensions", "pdf,jpg,jpeg,png", SettingValueType.STRING,
+                "File extensions accepted for uploaded documents.");
+        setting("eligibility.advisory.notice",
+                "Automated eligibility results are advisory only and are not an official decision.",
+                SettingValueType.STRING,
+                "Notice shown wherever an automated eligibility result is displayed.");
+        setting("session.idle.timeout.minutes", "30", SettingValueType.INT,
+                "Idle session timeout in minutes.");
+        setting("notifications.poll.interval.seconds", "30", SettingValueType.INT,
+                "How often the notification badge polls for unread messages.");
+        setting("security.max.failed.logins", "5", SettingValueType.INT,
+                "Failed sign-in attempts allowed before a temporary lock.");
+        setting("security.lock.duration.minutes", "15", SettingValueType.INT,
+                "How long a temporary sign-in lock lasts, in minutes.");
+        setting("auth.self-registration-enabled", "true", SettingValueType.BOOLEAN,
+                "Whether public beneficiary self-registration is open.");
+        setting("reports.export.max.rows", "10000", SettingValueType.INT,
+                "Maximum number of rows a CSV export may contain.");
     }
 
     private static String displayName(RoleCode code) {
@@ -1147,9 +1159,10 @@ public class DemoDataSeeder implements ApplicationRunner {
     }
 
     private void setting(String key, String value, SettingValueType type, String description) {
-        SystemSetting setting = systemSettingRepository.findById(key)
-                .orElseGet(() -> new SystemSetting(key, value, type, description));
-        systemSettingRepository.save(setting);
+        if (systemSettingRepository.existsById(key)) {
+            return;
+        }
+        systemSettingRepository.save(new SystemSetting(key, value, type, description));
     }
 
     private static Instant daysAgo(int days) {

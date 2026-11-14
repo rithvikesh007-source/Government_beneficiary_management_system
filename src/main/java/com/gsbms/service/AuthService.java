@@ -19,7 +19,6 @@ import com.gsbms.security.CurrentUser;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
-import java.time.Year;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
@@ -51,6 +50,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
     private final AuditService auditService;
+    private final BeneficiaryCodeAllocator beneficiaryCodeAllocator;
 
     public AuthService(AuthenticationManager authenticationManager,
                        UserAccountRepository userAccountRepository,
@@ -59,7 +59,8 @@ public class AuthService {
                        SystemSettingRepository systemSettingRepository,
                        PasswordEncoder passwordEncoder,
                        PasswordPolicy passwordPolicy,
-                       AuditService auditService) {
+                       AuditService auditService,
+                       BeneficiaryCodeAllocator beneficiaryCodeAllocator) {
         this.authenticationManager = authenticationManager;
         this.userAccountRepository = userAccountRepository;
         this.beneficiaryRepository = beneficiaryRepository;
@@ -68,6 +69,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = passwordPolicy;
         this.auditService = auditService;
+        this.beneficiaryCodeAllocator = beneficiaryCodeAllocator;
     }
 
     /** Result of a successful sign-in or registration. */
@@ -116,7 +118,7 @@ public class AuthService {
         account.setPasswordChangedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
         account = userAccountRepository.save(account);
 
-        Beneficiary beneficiary = new Beneficiary(nextBeneficiaryCode(),
+        Beneficiary beneficiary = new Beneficiary(beneficiaryCodeAllocator.nextCode(),
                 request.fullName().trim(), request.dateOfBirth());
         beneficiary.setGender(request.gender());
         beneficiary.setPhone(request.phone());
@@ -193,19 +195,6 @@ public class AuthService {
         return systemSettingRepository.findById(SELF_REGISTRATION_SETTING)
                 .map(setting -> Boolean.parseBoolean(setting.getSettingValue()))
                 .orElse(true);
-    }
-
-    private String nextBeneficiaryCode() {
-        int year = Year.now(ZoneOffset.UTC).getValue();
-        String prefix = "BEN-" + year + "-";
-        long existing = beneficiaryRepository.countByBeneficiaryCodeStartingWith(prefix);
-        for (long sequence = existing + 1; sequence < existing + 10_000; sequence++) {
-            String candidate = String.format(Locale.ROOT, "BEN-%d-%04d", year, sequence);
-            if (!beneficiaryRepository.existsByBeneficiaryCode(candidate)) {
-                return candidate;
-            }
-        }
-        throw new IllegalStateException("Unable to allocate a beneficiary code for " + year);
     }
 
     private static MeResponse toMe(UserAccount account, Beneficiary beneficiary) {

@@ -56,6 +56,34 @@ class PageAccessSecurityTest {
     }
 
     @Test
+    @DisplayName("Any signed-in role can open the scheme catalogue")
+    @WithMockUser(roles = "BENEFICIARY")
+    void beneficiaryCanOpenSchemeCatalogue() throws Exception {
+        mockMvc.perform(get("/pages/shared/schemes.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A beneficiary can open the self-service profile page")
+    @WithMockUser(roles = "BENEFICIARY")
+    void beneficiaryCanOpenProfilePage() throws Exception {
+        mockMvc.perform(get("/pages/beneficiary/profile.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Any signed-in role can open the shared application workspace")
+    @WithMockUser(roles = "VERIFIER")
+    void verifierCanOpenApplicationsPage() throws Exception {
+        mockMvc.perform(get("/pages/shared/applications.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A data entry operator can open the shared beneficiary directory")
+    @WithMockUser(roles = "DATA_ENTRY_OPERATOR")
+    void deoCanOpenBeneficiaryDirectory() throws Exception {
+        mockMvc.perform(get("/pages/shared/beneficiaries.html")).andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("Unauthenticated page requests are sent to the sign-in page")
     void anonymousPageRequestRedirectsToSignIn() throws Exception {
         mockMvc.perform(get("/pages/admin/users.html"))

@@ -17,10 +17,10 @@ Last updated: 2026-11-14
 | 2 | Schema, 14 tables, constraints, indexes | Complete | `database/schema.sql`, applied to MySQL 8.0.44 |
 | 2 | JPA entities, repositories, seed data | Complete | 18 enums, 14 entities, 13 repositories, opt-in seeder |
 | 3 | Authentication, 7 roles, user management | Complete | Session auth, CSRF, lockout, admin CRUD, self-registration, sign-in/register/app UI |
-| 4 | Beneficiary management | Next | |
-| 5 | Scheme management | Pending | |
-| 6 | Application workflow | Pending | |
-| 7 | Document management | Pending | |
+| 4 | Beneficiary management | Complete | Directory, registration, scoped reads, status control, self-profile, account linking |
+| 5 | Scheme management | Complete | Catalogue, status control, configurable rules and required documents |
+| 6 | Application workflow | Complete | Drafts, submission guards, role queues, claims, verification, corrections, decisions, assignment, cancellation |
+| 7 | Document management | Next | |
 | 8 | Eligibility + review | Pending | |
 | 9 | Benefit disbursement | Pending | |
 | 10 | Notifications + reports | Pending | |
@@ -206,13 +206,135 @@ Last updated: 2026-11-14
 | Page-level role protection (`/pages/admin/**`, `/app.html`) | Pass — `PageAccessSecurityTest` |
 | Full test suite | Pass — 33 tests, 0 failures, 0 errors |
 
+## Phase 4 file inventory
+
+### Backend
+
+| File | Purpose |
+|---|---|
+| `dto/beneficiary/*` | Create/update/self-update/status/link requests, summary and detail responses |
+| `service/BeneficiaryCodeAllocator.java` | Shared `BEN-YYYY-NNNN` allocator used by registration and staff creation |
+| `service/NotificationService.java` | In-app notification helper for linked accounts |
+| `service/BeneficiaryService.java` | Directory, registration, maintenance, status, self-service, linking and scoped read gates |
+| `controller/BeneficiaryController.java` | REST endpoints and role rules |
+| `repository/BeneficiaryRepository.java` | Detail graph, own-record lookup, district list, account fetch |
+| `repository/ApplicationRepository.java` | Assignment existence checks for scoped staff reads |
+
+### Frontend
+
+| File | Purpose |
+|---|---|
+| `static/pages/shared/beneficiaries.html` + `js/pages/beneficiaries.js` | Shared directory, filters, detail and management dialogs |
+| `static/pages/beneficiary/profile.html` + `js/pages/beneficiary-profile.js` | Beneficiary self-service profile |
+| `static/js/core/shell.js` | Role-aware directory and profile navigation |
+
+## Verification log (Phase 4)
+
+| Check | Result |
+|---|---|
+| DEO registers a citizen and generates a code | Pass — `BeneficiaryManagementTest` |
+| Validation, duplicate phone/DOB and role gates | Pass |
+| Beneficiary can read/update only their own record (IDOR) | Pass — `403 BENEFICIARY_RECORD_FORBIDDEN` |
+| Self-update ignores staff-controlled fields | Pass |
+| Verifier/officer/disbursement reads require matching assignments | Pass |
+| Administrator status change and linked-account notification | Pass |
+| Administrator account linking grants the beneficiary role | Pass |
+| Page-level access for directory and profile | Pass — `PageAccessSecurityTest` |
+| Full test suite | Pass — 45 tests, 0 failures, 0 errors |
+
+## Phase 5 file inventory
+
+### Backend
+
+| File | Purpose |
+|---|---|
+| `dto/scheme/*` | Create/update/status requests, rule and document replacement requests, responses |
+| `service/EligibilityRuleValidator.java` | Field/operator compatibility and numeric value checks |
+| `service/SchemeCodeAllocator.java` | Sequential `SCH-YYYY-NNN` codes |
+| `service/SchemeService.java` | Visibility scoping, creation, update, status, rule/document replacement and audit |
+| `controller/SchemeController.java` | Catalogue, configuration and status endpoints with role gates |
+| `repository/SchemeRepository.java` | Detail fetch graph, filtered catalogue search, code-sequence probe |
+
+### Frontend
+
+| File | Purpose |
+|---|---|
+| `static/pages/shared/schemes.html` + `js/pages/schemes.js` | Catalogue, detail, create/edit, status and configuration dialogs |
+| `static/js/core/shell.js` | "Schemes" navigation entry for every authenticated role |
+
+## Verification log (Phase 5)
+
+| Check | Result |
+|---|---|
+| Officer creates a draft scheme with generated code and audit row | Pass — `SchemeManagementTest` |
+| Beneficiaries and DEOs see only active schemes; drafts return `404` | Pass |
+| Officers and report officers see draft and inactive schemes | Pass |
+| Configuration role gates and administrator-only status changes | Pass |
+| Duplicate names, reversed windows and invalid instalments rejected | Pass |
+| Rule compatibility, numeric validation and value normalisation | Pass |
+| Duplicate document types rejected; replacement ordering preserved | Pass |
+| Activation makes a draft visible to beneficiaries | Pass |
+| Scheme catalogue page protection | Pass — `PageAccessSecurityTest` |
+| Full test suite | Pass — 54 tests, 0 failures, 0 errors |
+
+## Phase 6 file inventory
+
+### Backend
+
+| File | Purpose |
+|---|---|
+| `dto/application/*` | Create/update/withdraw/cancel/assign/verification/decision requests; summary, detail, history and embedded responses |
+| `domain/enums/VerificationOutcome.java`, `ReviewDecision.java` | Verification and review outcome sets |
+| `service/ApplicationCodeAllocator.java` | Sequential `APP-YYYY-NNNNNN` codes |
+| `service/ApplicationWorkflowService.java` | Lifecycle transitions, role/queue scoping, ownership and assignment guards, history, notifications and audit |
+| `controller/ApplicationController.java` | Application action endpoints and role gates |
+| `repository/ApplicationRepository.java` | Role-scoped searches, duplicate live-claim probe, workflow fetch graph |
+| `repository/ApplicationHistoryRepository.java` | Ordered timeline and DEO creator lookup |
+| `domain/enums/ApplicationAction.java`, `AuditAction.java` | New timeline and audit actions |
+
+### Frontend
+
+| File | Purpose |
+|---|---|
+| `static/pages/shared/applications.html` + `js/pages/applications.js` | Role-aware queue, detail, timeline, draft, verification, decision, withdrawal, cancellation and assignment flows |
+| `static/js/core/shell.js` | "Applications" navigation entry for every authenticated role |
+| `static/css/components.css` | Timeline component styles |
+
+## Verification log (Phase 6)
+
+| Check | Result |
+|---|---|
+| Beneficiary draft creation, submission, timeline, audit and notification | Pass — `ApplicationWorkflowTest` |
+| Beneficiary IDOR protection for create, detail and history | Pass |
+| One live application per beneficiary/scheme; terminal release | Pass |
+| DEO creation on behalf and creator-only draft actions | Pass |
+| Inactive beneficiary, closed window, missing documents and ineligibility guards | Pass |
+| Verifier/officer claims, separation of duties and approval queuing | Pass |
+| Two-stage correction cycle, rejection and re-application | Pass |
+| Invalid transitions and terminal cancellation rejection | Pass |
+| Administrator assignment, cancellation reason and audit coverage | Pass |
+| Role-scoped work queues across all seven roles | Pass |
+| Applications page protection | Pass — `PageAccessSecurityTest` |
+| Full test suite | Pass — 65 tests, 0 failures, 0 errors |
+
 ## Next phase
+
+Phase 7 — document management: validated uploads, private storage, SHA-256
+integrity, versioning, authorised download, per-document verifier decisions and
+the documents panel in the application workspace.
+
+## Next phase (historical)
+
+Phase 6 — application workflow: draft creation, submission guards, role-scoped
+queues, verification and review transitions, history timeline and the
+duplicate-claim guard.
+
+Phase 5 — scheme management: catalogue, status control, eligibility-rule and
+required-document configuration.
 
 Phase 4 — beneficiary management: DEO/admin directory, registration form,
 search and status control, beneficiary self-profile, audit coverage and
 role/ownership tests.
-
-## Next phase (historical)
 
 Phase 3 — authentication and user management: database-backed user directory,
 session sign-in/sign-out, seven-role authorisation rules, password change and

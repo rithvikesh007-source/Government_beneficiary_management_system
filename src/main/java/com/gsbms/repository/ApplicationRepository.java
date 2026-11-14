@@ -27,6 +27,8 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     boolean existsByApplicationNo(String applicationNo);
 
+    long countByApplicationNoStartingWith(String prefix);
+
     /**
      * Duplicate guard used before creating an application. Only non-terminal
      * statuses count as live; the database additionally enforces this through
@@ -38,6 +40,29 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     @EntityGraph(attributePaths = {"beneficiary", "scheme"})
     @Query("select a from Application a where a.id = :id")
     Optional<Application> findDetailById(@Param("id") Long id);
+
+    /** Detail fetch for the workflow views, including both stage assignees. */
+    @EntityGraph(attributePaths = {"beneficiary", "scheme", "assignedVerifier",
+            "assignedOfficer", "decidedBy"})
+    @Query("select a from Application a where a.id = :id")
+    Optional<Application> findWorkflowDetailById(@Param("id") Long id);
+
+    /**
+     * Duplicate guard that can exclude the row being edited. Only non-terminal
+     * statuses count as live; the database generated column enforces the same
+     * rule as defence in depth.
+     */
+    @Query("""
+            select count(a) > 0 from Application a
+            where a.beneficiary.id = :beneficiaryId
+              and a.scheme.id = :schemeId
+              and a.status in :statuses
+              and (:excludeId is null or a.id <> :excludeId)
+            """)
+    boolean existsLiveDuplicate(@Param("beneficiaryId") Long beneficiaryId,
+                                @Param("schemeId") Long schemeId,
+                                @Param("statuses") Collection<ApplicationStatus> statuses,
+                                @Param("excludeId") Long excludeId);
 
     @EntityGraph(attributePaths = {"beneficiary", "scheme"})
     Page<Application> findByBeneficiaryIdOrderByCreatedAtDesc(Long beneficiaryId, Pageable pageable);
@@ -53,6 +78,16 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     long countByStatusIn(Collection<ApplicationStatus> statuses);
 
     long countByCreatedAtGreaterThanEqual(Instant since);
+
+    /** Scoped beneficiary reads: the verifier must be assigned an application. */
+    boolean existsByBeneficiaryIdAndAssignedVerifierId(Long beneficiaryId, Long verifierId);
+
+    /** Scoped beneficiary reads: the scheme officer must be assigned an application. */
+    boolean existsByBeneficiaryIdAndAssignedOfficerId(Long beneficiaryId, Long officerId);
+
+    /** Scoped beneficiary reads: disbursement staff see applicants already approved. */
+    boolean existsByBeneficiaryIdAndStatusIn(
+            Long beneficiaryId, Collection<ApplicationStatus> statuses);
 
     @EntityGraph(attributePaths = {"beneficiary", "scheme"})
     Page<Application> findByStatusOrderByCreatedAtDesc(ApplicationStatus status, Pageable pageable);
@@ -80,6 +115,108 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     @EntityGraph(attributePaths = {"beneficiary", "scheme"})
     Page<Application> findByStatusInAndAssignedOfficerIsNullOrderByCreatedAtDesc(
             Collection<ApplicationStatus> statuses, Pageable pageable);
+
+    /** Administrator, DEO and report-officer directory search. */
+    @EntityGraph(attributePaths = {"beneficiary", "scheme", "assignedVerifier", "assignedOfficer"})
+    @Query("""
+            select a from Application a
+            join a.beneficiary b
+            join a.scheme s
+            where (:status is null or a.status = :status)
+              and (:query = ''
+                   or lower(a.applicationNo) like lower(concat('%', :query, '%'))
+                   or lower(b.fullName) like lower(concat('%', :query, '%'))
+                   or lower(b.beneficiaryCode) like lower(concat('%', :query, '%'))
+                   or lower(s.name) like lower(concat('%', :query, '%'))
+                   or lower(s.schemeCode) like lower(concat('%', :query, '%')))
+            order by a.createdAt desc
+            """)
+    Page<Application> searchAll(@Param("query") String query,
+                                @Param("status") ApplicationStatus status,
+                                Pageable pageable);
+
+    /** Beneficiary self-service list; only the linked applicant's rows. */
+    @EntityGraph(attributePaths = {"beneficiary", "scheme", "assignedVerifier", "assignedOfficer"})
+    @Query("""
+            select a from Application a
+            join a.beneficiary b
+            join a.scheme s
+            where b.id = :beneficiaryId
+              and (:status is null or a.status = :status)
+              and (:query = ''
+                   or lower(a.applicationNo) like lower(concat('%', :query, '%'))
+                   or lower(s.name) like lower(concat('%', :query, '%'))
+                   or lower(s.schemeCode) like lower(concat('%', :query, '%')))
+            order by a.createdAt desc
+            """)
+    Page<Application> searchByBeneficiary(@Param("beneficiaryId") Long beneficiaryId,
+                                          @Param("query") String query,
+                                          @Param("status") ApplicationStatus status,
+                                          Pageable pageable);
+
+    /** Verifier queue: own assignments plus unclaimed submitted applications. */
+    @EntityGraph(attributePaths = {"beneficiary", "scheme", "assignedVerifier", "assignedOfficer"})
+    @Query("""
+            select a from Application a
+            join a.beneficiary b
+            join a.scheme s
+            where (a.assignedVerifier.id = :staffId
+                   or (a.assignedVerifier is null and a.status = :queueStatus))
+              and (:status is null or a.status = :status)
+              and (:query = ''
+                   or lower(a.applicationNo) like lower(concat('%', :query, '%'))
+                   or lower(b.fullName) like lower(concat('%', :query, '%'))
+                   or lower(b.beneficiaryCode) like lower(concat('%', :query, '%'))
+                   or lower(s.name) like lower(concat('%', :query, '%')))
+            order by a.createdAt desc
+            """)
+    Page<Application> searchVerifierQueue(@Param("staffId") Long staffId,
+                                          @Param("queueStatus") ApplicationStatus queueStatus,
+                                          @Param("query") String query,
+                                          @Param("status") ApplicationStatus status,
+                                          Pageable pageable);
+
+    /** Scheme officer queue: own review assignments plus unclaimed verified rows. */
+    @EntityGraph(attributePaths = {"beneficiary", "scheme", "assignedVerifier", "assignedOfficer"})
+    @Query("""
+            select a from Application a
+            join a.beneficiary b
+            join a.scheme s
+            where (a.assignedOfficer.id = :staffId
+                   or (a.assignedOfficer is null and a.status = :queueStatus))
+              and (:status is null or a.status = :status)
+              and (:query = ''
+                   or lower(a.applicationNo) like lower(concat('%', :query, '%'))
+                   or lower(b.fullName) like lower(concat('%', :query, '%'))
+                   or lower(b.beneficiaryCode) like lower(concat('%', :query, '%'))
+                   or lower(s.name) like lower(concat('%', :query, '%')))
+            order by a.createdAt desc
+            """)
+    Page<Application> searchOfficerQueue(@Param("staffId") Long staffId,
+                                         @Param("queueStatus") ApplicationStatus queueStatus,
+                                         @Param("query") String query,
+                                         @Param("status") ApplicationStatus status,
+                                         Pageable pageable);
+
+    /** Disbursement staff see only approved and later lifecycle states. */
+    @EntityGraph(attributePaths = {"beneficiary", "scheme", "assignedVerifier", "assignedOfficer"})
+    @Query("""
+            select a from Application a
+            join a.beneficiary b
+            join a.scheme s
+            where a.status in :statuses
+              and (:status is null or a.status = :status)
+              and (:query = ''
+                   or lower(a.applicationNo) like lower(concat('%', :query, '%'))
+                   or lower(b.fullName) like lower(concat('%', :query, '%'))
+                   or lower(b.beneficiaryCode) like lower(concat('%', :query, '%'))
+                   or lower(s.name) like lower(concat('%', :query, '%')))
+            order by a.createdAt desc
+            """)
+    Page<Application> searchDisbursement(@Param("statuses") Collection<ApplicationStatus> statuses,
+                                         @Param("query") String query,
+                                         @Param("status") ApplicationStatus status,
+                                         Pageable pageable);
 
     /** Dashboard aggregate: number of applications in each lifecycle state. */
     @Query("""

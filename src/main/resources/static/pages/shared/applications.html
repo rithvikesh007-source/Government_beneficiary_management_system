@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="GSBMS application workflow">
+    <title>Applications — GSBMS</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/components.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<div class="app-shell">
+    <aside id="sidebar" class="sidebar">
+        <div class="sidebar__brand">
+            <a class="sidebar__brand-link" href="/app.html">
+                <img src="/assets/logo.svg" alt="" width="38" height="38">
+                <span>
+                    <span class="sidebar__brand-title">GSBMS</span>
+                    <span class="sidebar__brand-subtitle">Application workflow</span>
+                </span>
+            </a>
+        </div>
+
+        <nav id="sidebar-nav" class="sidebar__nav" aria-label="Primary navigation"></nav>
+
+        <div class="sidebar__footer">
+            <p class="sidebar__note">Academic prototype<br>Fictional data only</p>
+        </div>
+    </aside>
+
+    <div class="app-main">
+        <header class="topbar">
+            <div class="row row--tight">
+                <button id="mobile-menu-button" class="icon-button" type="button"
+                        aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
+                    <span aria-hidden="true">☰</span>
+                </button>
+                <h1 id="page-title" class="topbar__title">Applications</h1>
+            </div>
+            <div class="topbar__user">
+                <span class="topbar__identity">
+                    <span id="user-name" class="topbar__name"></span>
+                    <span id="user-role" class="topbar__role"></span>
+                </span>
+                <button id="logout-button" class="btn btn--secondary btn--sm" type="button">Sign out</button>
+            </div>
+        </header>
+
+        <main id="main" class="page">
+            <section class="page-heading">
+                <div>
+                    <p class="page-heading__eyebrow">Scheme applications</p>
+                    <h2>Applications</h2>
+                    <p id="applications-intro" class="muted">
+                        Create and track scheme applications. Every application moves through
+                        a controlled workflow from draft to verification, review and
+                        disbursement. The list shows only the records your role may work on.
+                    </p>
+                </div>
+                <button id="new-application-button" class="btn btn--primary" type="button" hidden>
+                    New application
+                </button>
+            </section>
+
+            <div id="applications-alert" class="alert alert--danger" role="alert" hidden></div>
+
+            <section class="card" aria-labelledby="filters-heading">
+                <div class="card__header">
+                    <div>
+                        <h2 id="filters-heading">Find applications</h2>
+                        <p class="muted small">Search by application number, scheme or citizen name.</p>
+                    </div>
+                </div>
+                <form id="application-filters" class="filter-bar" novalidate>
+                    <div class="field filter-bar__grow">
+                        <label for="application-search">Search</label>
+                        <input id="application-search" name="search" class="input" type="search"
+                               placeholder="Application number, scheme or citizen" maxlength="120">
+                    </div>
+                    <div class="field">
+                        <label for="application-status">Status</label>
+                        <select id="application-status" name="status" class="select">
+                            <option value="">All statuses</option>
+                            <option value="DRAFT">Draft</option>
+                            <option value="SUBMITTED">Submitted</option>
+                            <option value="UNDER_VERIFICATION">Under verification</option>
+                            <option value="NEEDS_CORRECTION">Needs correction</option>
+                            <option value="VERIFIED">Verified</option>
+                            <option value="UNDER_REVIEW">Under review</option>
+                            <option value="APPROVED">Approved</option>
+                            <option value="REJECTED">Rejected</option>
+                            <option value="PENDING_DISBURSEMENT">Pending disbursement</option>
+                            <option value="PARTIALLY_DISBURSED">Partially disbursed</option>
+                            <option value="DISBURSED">Disbursed</option>
+                            <option value="CLOSED">Closed</option>
+                            <option value="WITHDRAWN">Withdrawn</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="filter-bar__actions">
+                        <button class="btn btn--primary" type="submit">Apply filters</button>
+                        <button id="reset-filters" class="btn btn--secondary" type="button">Reset</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card mt-5" aria-labelledby="queue-heading">
+                <div class="card__header">
+                    <div>
+                        <h2 id="queue-heading">Application queue</h2>
+                        <p id="applications-count" class="muted small" aria-live="polite">Loading applications…</p>
+                    </div>
+                </div>
+
+                <div id="applications-loading" class="empty-state" role="status">
+                    <span class="spinner" aria-hidden="true"></span>
+                    <p class="mt-3">Loading applications…</p>
+                </div>
+                <div id="applications-empty" class="empty-state" hidden>
+                    <p class="strong">No applications match this view.</p>
+                    <p class="small muted">Adjust the filters or create a new application.</p>
+                </div>
+
+                <div id="applications-table-wrap" class="table-wrap" hidden>
+                    <table class="data-table">
+                        <caption class="visually-hidden">Scheme applications</caption>
+                        <thead>
+                        <tr>
+                            <th scope="col">Application</th>
+                            <th scope="col">Citizen</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Eligibility check</th>
+                            <th scope="col">Assigned to</th>
+                            <th scope="col">Submitted</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                        </thead>
+                        <tbody id="applications-tbody"></tbody>
+                    </table>
+                </div>
+
+                <div class="pagination">
+                    <button id="prev-page" class="btn btn--secondary btn--sm" type="button" disabled>
+                        Previous
+                    </button>
+                    <p id="page-info" class="small muted">Page 1</p>
+                    <button id="next-page" class="btn btn--secondary btn--sm" type="button" disabled>
+                        Next
+                    </button>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- Detail and timeline -->
+<dialog id="detail-dialog" class="dialog dialog--wide" aria-labelledby="detail-dialog-title">
+    <div class="dialog__form">
+        <header class="dialog__header">
+            <div>
+                <h2 id="detail-dialog-title">Application</h2>
+                <p id="detail-dialog-subtitle" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="detail-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+        <div id="detail-dialog-body" class="dialog__body"></div>
+        <footer class="dialog__footer">
+            <div id="detail-actions" class="row row--tight"></div>
+            <button class="btn btn--secondary" type="button" data-close-dialog="detail-dialog">
+                Close
+            </button>
+        </footer>
+    </div>
+</dialog>
+
+<!-- Create / edit draft -->
+<dialog id="application-dialog" class="dialog" aria-labelledby="application-dialog-title">
+    <form id="application-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="application-dialog-title">New application</h2>
+                <p id="application-dialog-description" class="muted small">
+                    Select an active scheme. The application starts as a draft.
+                </p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="application-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+
+        <div class="dialog__body">
+            <div id="application-form-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="application-id" name="id" type="hidden">
+
+            <fieldset id="beneficiary-picker" class="form-section" hidden>
+                <legend>Citizen</legend>
+                <div class="field">
+                    <label for="beneficiary-picker-search">Find the beneficiary</label>
+                    <div class="row row--tight">
+                        <input id="beneficiary-picker-search" class="input filter-bar__grow"
+                               type="search" placeholder="Name, code or phone" maxlength="120">
+                        <button id="beneficiary-search-button" class="btn btn--secondary" type="button">
+                            Search
+                        </button>
+                    </div>
+                    <p class="hint">Only active beneficiary records may receive a new application.</p>
+                </div>
+                <div class="field">
+                    <label for="application-beneficiary">Beneficiary <span class="required-mark">*</span></label>
+                    <select id="application-beneficiary" name="beneficiaryId" class="select" required>
+                        <option value="">Search and select a citizen…</option>
+                    </select>
+                </div>
+            </fieldset>
+
+            <div class="field mt-4">
+                <label for="application-scheme">Scheme <span class="required-mark">*</span></label>
+                <select id="application-scheme" name="schemeId" class="select" required>
+                    <option value="">Loading active schemes…</option>
+                </select>
+                <p class="hint">Only active schemes that are accepting applications are listed.</p>
+            </div>
+        </div>
+
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="application-dialog">
+                Cancel
+            </button>
+            <button id="application-submit" class="btn btn--primary" type="submit">Create draft</button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- Verification -->
+<dialog id="verification-dialog" class="dialog" aria-labelledby="verification-dialog-title">
+    <form id="verification-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="verification-dialog-title">Record verification</h2>
+                <p id="verification-subtitle" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="verification-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+        <div class="dialog__body">
+            <div id="verification-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="verification-id" type="hidden">
+            <div class="field">
+                <label for="verification-outcome">Outcome <span class="required-mark">*</span></label>
+                <select id="verification-outcome" name="outcome" class="select" required>
+                    <option value="COMPLETE">Complete verification</option>
+                    <option value="REQUEST_CORRECTION">Request correction</option>
+                </select>
+            </div>
+            <div class="field mt-4">
+                <label for="verification-remarks">Remarks</label>
+                <textarea id="verification-remarks" name="remarks" class="textarea"
+                          rows="4" maxlength="1000"></textarea>
+                <p class="hint">A correction request needs a reason of at least 10 characters.</p>
+            </div>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="verification-dialog">
+                Cancel
+            </button>
+            <button id="verification-submit" class="btn btn--primary" type="submit">
+                Save verification
+            </button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- Review decision -->
+<dialog id="decision-dialog" class="dialog" aria-labelledby="decision-dialog-title">
+    <form id="decision-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="decision-dialog-title">Record decision</h2>
+                <p id="decision-subtitle" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="decision-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+        <div class="dialog__body">
+            <div id="decision-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="decision-id" type="hidden">
+            <div class="field">
+                <label for="decision-outcome">Decision <span class="required-mark">*</span></label>
+                <select id="decision-outcome" name="decision" class="select" required>
+                    <option value="APPROVE">Approve</option>
+                    <option value="REJECT">Reject</option>
+                    <option value="REQUEST_CORRECTION">Request correction</option>
+                </select>
+                <p class="hint">
+                    Approval queues the application for disbursement. Rejection and correction
+                    requests require a reason of at least 10 characters.
+                </p>
+            </div>
+            <div class="field mt-4">
+                <label for="decision-remarks">Remarks</label>
+                <textarea id="decision-remarks" name="remarks" class="textarea"
+                          rows="4" maxlength="1000"></textarea>
+            </div>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="decision-dialog">
+                Cancel
+            </button>
+            <button id="decision-submit" class="btn btn--primary" type="submit">Save decision</button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- Withdraw / cancel -->
+<dialog id="reason-dialog" class="dialog" aria-labelledby="reason-dialog-title">
+    <form id="reason-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="reason-dialog-title">Withdraw application</h2>
+                <p id="reason-dialog-description" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="reason-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+        <div class="dialog__body">
+            <div id="reason-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="reason-id" type="hidden">
+            <input id="reason-mode" type="hidden">
+            <div class="field">
+                <label id="reason-label" for="reason-text">Reason</label>
+                <textarea id="reason-text" name="reason" class="textarea"
+                          rows="4" maxlength="1000"></textarea>
+                <p id="reason-hint" class="hint"></p>
+            </div>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="reason-dialog">
+                Cancel
+            </button>
+            <button id="reason-submit" class="btn btn--primary" type="submit">Confirm</button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- Administrator assignment -->
+<dialog id="assign-dialog" class="dialog" aria-labelledby="assign-dialog-title">
+    <form id="assign-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="assign-dialog-title">Assign staff</h2>
+                <p id="assign-dialog-description" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="assign-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+        <div class="dialog__body">
+            <div id="assign-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="assign-id" type="hidden">
+            <input id="assign-kind" type="hidden">
+            <div class="field">
+                <label id="assign-label" for="assign-user">Staff member <span class="required-mark">*</span></label>
+                <select id="assign-user" name="userId" class="select" required>
+                    <option value="">Loading staff…</option>
+                </select>
+            </div>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="assign-dialog">
+                Cancel
+            </button>
+            <button id="assign-submit" class="btn btn--primary" type="submit">Assign</button>
+        </footer>
+    </form>
+</dialog>
+
+<div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+<script type="module" src="/js/pages/applications.js"></script>
+</body>
+</html>

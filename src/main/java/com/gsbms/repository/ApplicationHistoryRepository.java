@@ -1,5 +1,6 @@
 package com.gsbms.repository;
 
+import com.gsbms.domain.enums.ApplicationAction;
 import com.gsbms.entity.ApplicationHistory;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,4 +21,15 @@ public interface ApplicationHistoryRepository extends JpaRepository<ApplicationH
     List<ApplicationHistory> findTimeline(@Param("applicationId") Long applicationId);
 
     long countByApplicationId(Long applicationId);
+
+    /** Used to decide whether a DEO entered a particular draft. */
+    @Query("""
+            select count(h) > 0 from ApplicationHistory h
+            where h.application.id = :applicationId
+              and h.action = :action
+              and h.actor.id = :actorId
+            """)
+    boolean existsByApplicationIdAndActionAndActor(@Param("applicationId") Long applicationId,
+                                                   @Param("action") ApplicationAction action,
+                                                   @Param("actorId") Long actorId);
 }

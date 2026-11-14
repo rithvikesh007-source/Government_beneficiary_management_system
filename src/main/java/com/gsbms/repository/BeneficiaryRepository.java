@@ -3,6 +3,7 @@ package com.gsbms.repository;
 import com.gsbms.domain.enums.BeneficiaryStatus;
 import com.gsbms.entity.Beneficiary;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,11 +35,20 @@ public interface BeneficiaryRepository extends JpaRepository<Beneficiary, Long> 
     @Query("select b from Beneficiary b where b.id = :id")
     Optional<Beneficiary> findWithAccountById(@Param("id") Long id);
 
+    @EntityGraph(attributePaths = {"userAccount", "createdBy"})
+    @Query("select b from Beneficiary b where b.id = :id")
+    Optional<Beneficiary> findDetailById(@Param("id") Long id);
+
+    @EntityGraph(attributePaths = "userAccount")
+    @Query("select b from Beneficiary b where b.userAccount.id = :userAccountId")
+    Optional<Beneficiary> findOwnWithAccount(@Param("userAccountId") Long userAccountId);
+
     /**
      * Staff directory search. {@code query} is matched against name, code and
      * phone; pass an empty string to skip text filtering. {@code status} and
      * {@code district} are optional.
      */
+    @EntityGraph(attributePaths = "userAccount")
     @Query("""
             select b from Beneficiary b
             where (:status is null or b.status = :status)
@@ -53,4 +63,8 @@ public interface BeneficiaryRepository extends JpaRepository<Beneficiary, Long> 
                              @Param("district") String district,
                              @Param("status") BeneficiaryStatus status,
                              Pageable pageable);
+
+    /** Distinct districts used by the filter controls, sorted alphabetically. */
+    @Query("select distinct b.district from Beneficiary b order by b.district asc")
+    List<String> findDistinctDistricts();
 }

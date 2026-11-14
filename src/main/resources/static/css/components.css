@@ -808,6 +808,32 @@
     padding: 0;
 }
 
+/* ---------- Application timeline ---------- */
+
+.timeline {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+}
+
+.timeline__item {
+    position: relative;
+    padding: 10px 12px 10px 16px;
+    border-left: 3px solid var(--primary-600);
+    background: var(--surface-2);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.timeline__item p {
+    margin: 2px 0 0;
+}
+
+.timeline__item .strong {
+    font-weight: 600;
+}
+
 /* ---------- Responsive app details ---------- */
 
 @media (max-width: 899px) {

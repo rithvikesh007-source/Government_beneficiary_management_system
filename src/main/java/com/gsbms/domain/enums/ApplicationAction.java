@@ -3,6 +3,7 @@ package com.gsbms.domain.enums;
 /** Auditable actions recorded on the application timeline. */
 public enum ApplicationAction {
     CREATED,
+    UPDATED,
     SUBMITTED,
     CLAIMED_FOR_VERIFICATION,
     VERIFICATION_STARTED,
@@ -14,6 +15,7 @@ public enum ApplicationAction {
     VERIFIED,
     CLAIMED_FOR_REVIEW,
     APPROVED,
+    QUEUED_FOR_DISBURSEMENT,
     REJECTED,
     WITHDRAWN,
     CANCELLED,

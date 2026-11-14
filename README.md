@@ -20,7 +20,10 @@ disbursement, notifications and reporting.
 | 1 | Project setup, database connectivity, security baseline, UI foundation | **Complete** |
 | 2 | Database schema, JPA entities, repositories, fictional seed data | **Complete** |
 | 3 | Authentication, seven-role RBAC, user management | **Complete** |
-| 4–12 | Business modules, testing, deployment | In progress |
+| 4 | Beneficiary management | **Complete** |
+| 5 | Scheme management | **Complete** |
+| 6 | Application workflow | **Complete** |
+| 7–12 | Documents, eligibility/review, disbursement, reports, tests, deployment | In progress |
 
 Detailed plan and design decisions: [`docs/00-project-plan.md`](docs/00-project-plan.md).
 Phase tracking: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
@@ -115,10 +118,16 @@ data is skipped automatically if any user account already exists.
 | `beneficiary1` | `Beneficiary@2026` | Beneficiary (Ananya Krishnan) |
 | `beneficiary2` | `Beneficiary@2026` | Beneficiary (Vikram Desai) |
 
-Sign-in, public beneficiary registration and administrator user management are
+Sign-in, public beneficiary registration, administrator user management,
+beneficiary records, the scheme catalogue and the application workflow are
 available through the web application. Staff accounts are created by an
 administrator; beneficiary accounts can self-register while the
-`auth.self-registration-enabled` setting is `true`.
+`auth.self-registration-enabled` setting is `true`. Beneficiaries apply for
+their own schemes; data entry operators create drafts on a citizen's behalf.
+Verifiers claim submitted applications and officers claim verified ones; the
+administrator assigns or reassigns either stage and can cancel an application
+with a recorded reason. See
+[`docs/06-application-workflow.md`](docs/06-application-workflow.md).
 
 ---
 
@@ -132,6 +141,7 @@ scripts\dev.cmd test
 scripts\dev.cmd test -Dtest=SecurityBaselineTest
 scripts\dev.cmd test -Dtest=RepositoryIntegrationTest
 scripts\dev.cmd test -Dtest=DemoDataSeederTest
+scripts\dev.cmd test -Dtest=ApplicationWorkflowTest
 
 # Health check against a running instance
 curl.exe http://localhost:8080/api/health
@@ -231,16 +241,19 @@ SE_project/
 
 ---
 
-## Known limitations at Phase 3
+## Known limitations at Phase 6
 
-- Business modules (beneficiaries, schemes, applications, documents, disbursement,
-  notifications and reports) are delivered in Phases 4–10. Their navigation entries
-  appear as the pages are implemented.
+- Document upload and per-document verification decisions are delivered in
+  Phase 7; submission checks that a current mandatory document exists, while
+  verification and approval require those documents to be verified.
+- Eligibility conditions are configured and validated but not yet evaluated; the
+  advisory engine and eligibility-check endpoint arrive in Phase 8.
+- Disbursement records, notification centre and reporting dashboards are
+  delivered in Phases 9–10. The disbursement officer currently sees a read-only
+  approved queue.
 - `database/schema.sql` is a development reset script, not a versioned migration set.
-- Uploaded document handling is limited to seeded placeholder files; real upload,
-  validation and authorised downloads arrive in Phase 7.
-- Automated eligibility is not implemented yet; the rule rows and result columns are
-  in place for Phase 8.
+- Scheme configuration replaces the whole rule or document set rather than
+  editing individual rows.
 
 ---
 
@@ -250,6 +263,9 @@ SE_project/
 |---|---|
 | [`docs/00-project-plan.md`](docs/00-project-plan.md) | Architecture, ER design, permission matrix, workflow, phase plan |
 | [`docs/02-database-design.md`](docs/02-database-design.md) | Schema, constraints, duplicate-application guard, seed data |
+| [`docs/04-beneficiary-management.md`](docs/04-beneficiary-management.md) | Beneficiary directory, permissions, endpoints and tests |
+| [`docs/05-scheme-management.md`](docs/05-scheme-management.md) | Scheme catalogue, configuration rules and tests |
+| [`docs/06-application-workflow.md`](docs/06-application-workflow.md) | Application lifecycle, queues, guards, endpoints and tests |
 | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) | Phase checklist, file inventory and verification logs |
 
 ---

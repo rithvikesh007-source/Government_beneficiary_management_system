@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="GSBMS scheme catalogue">
+    <title>Schemes — GSBMS</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/components.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<div class="app-shell">
+    <aside id="sidebar" class="sidebar">
+        <div class="sidebar__brand">
+            <a class="sidebar__brand-link" href="/app.html">
+                <img src="/assets/logo.svg" alt="" width="38" height="38">
+                <span>
+                    <span class="sidebar__brand-title">GSBMS</span>
+                    <span class="sidebar__brand-subtitle">Scheme management</span>
+                </span>
+            </a>
+        </div>
+
+        <nav id="sidebar-nav" class="sidebar__nav" aria-label="Primary navigation"></nav>
+
+        <div class="sidebar__footer">
+            <p class="sidebar__note">Academic prototype<br>Fictional data only</p>
+        </div>
+    </aside>
+
+    <div class="app-main">
+        <header class="topbar">
+            <div class="row row--tight">
+                <button id="mobile-menu-button" class="icon-button" type="button"
+                        aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
+                    <span aria-hidden="true">☰</span>
+                </button>
+                <h1 id="page-title" class="topbar__title">Schemes</h1>
+            </div>
+            <div class="topbar__user">
+                <span class="topbar__identity">
+                    <span id="user-name" class="topbar__name"></span>
+                    <span id="user-role" class="topbar__role"></span>
+                </span>
+                <button id="logout-button" class="btn btn--secondary btn--sm" type="button">Sign out</button>
+            </div>
+        </header>
+
+        <main id="main" class="page">
+            <section class="page-heading">
+                <div>
+                    <p class="page-heading__eyebrow">Welfare schemes</p>
+                    <h2>Scheme catalogue</h2>
+                    <p class="muted">
+                        Browse the services offered by the board. Scheme officers and
+                        administrators maintain scheme details, eligibility conditions and
+                        required documents. Only active schemes accept new applications.
+                    </p>
+                </div>
+                <button id="new-scheme-button" class="btn btn--primary" type="button" hidden>
+                    New scheme
+                </button>
+            </section>
+
+            <div id="schemes-alert" class="alert alert--danger" role="alert" hidden></div>
+
+            <section class="card" aria-labelledby="filters-heading">
+                <div class="card__header">
+                    <div>
+                        <h2 id="filters-heading">Find schemes</h2>
+                        <p class="muted small">Search by scheme name or code.</p>
+                    </div>
+                </div>
+                <form id="scheme-filters" class="filter-bar" novalidate>
+                    <div class="field filter-bar__grow">
+                        <label for="scheme-search">Search</label>
+                        <input id="scheme-search" name="search" class="input" type="search"
+                               placeholder="Name or scheme code" maxlength="120">
+                    </div>
+                    <div id="status-filter-field" class="field" hidden>
+                        <label for="scheme-status">Status</label>
+                        <select id="scheme-status" name="status" class="select">
+                            <option value="">All statuses</option>
+                            <option value="ACTIVE">Active</option>
+                            <option value="DRAFT">Draft</option>
+                            <option value="INACTIVE">Inactive</option>
+                        </select>
+                    </div>
+                    <div class="filter-bar__actions">
+                        <button class="btn btn--primary" type="submit">Apply filters</button>
+                        <button id="reset-filters" class="btn btn--secondary" type="button">Reset</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card mt-5" aria-labelledby="catalogue-heading">
+                <div class="card__header">
+                    <div>
+                        <h2 id="catalogue-heading">Available schemes</h2>
+                        <p id="schemes-count" class="muted small" aria-live="polite">Loading schemes…</p>
+                    </div>
+                </div>
+
+                <div id="schemes-loading" class="empty-state" role="status">
+                    <span class="spinner" aria-hidden="true"></span>
+                    <p class="mt-3">Loading schemes…</p>
+                </div>
+                <div id="schemes-empty" class="empty-state" hidden>
+                    <p class="strong">No schemes match these filters.</p>
+                    <p class="small muted">Adjust the search text or clear the filters.</p>
+                </div>
+
+                <div id="schemes-table-wrap" class="table-wrap" hidden>
+                    <table class="data-table">
+                        <caption class="visually-hidden">Scheme catalogue</caption>
+                        <thead>
+                        <tr>
+                            <th scope="col">Scheme</th>
+                            <th scope="col">Benefit</th>
+                            <th scope="col">Application window</th>
+                            <th scope="col">Instalments</th>
+                            <th scope="col">Status</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                        </thead>
+                        <tbody id="schemes-tbody"></tbody>
+                    </table>
+                </div>
+
+                <div class="pagination">
+                    <button id="prev-page" class="btn btn--secondary btn--sm" type="button" disabled>
+                        Previous
+                    </button>
+                    <p id="page-info" class="small muted">Page 1</p>
+                    <button id="next-page" class="btn btn--secondary btn--sm" type="button" disabled>
+                        Next
+                    </button>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- Detail -->
+<dialog id="detail-dialog" class="dialog" aria-labelledby="detail-dialog-title">
+    <div class="dialog__form">
+        <header class="dialog__header">
+            <div>
+                <h2 id="detail-dialog-title">Scheme</h2>
+                <p id="detail-dialog-subtitle" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="detail-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+        <div id="detail-dialog-body" class="dialog__body"></div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="detail-dialog">
+                Close
+            </button>
+        </footer>
+    </div>
+</dialog>
+
+<!-- Create / edit -->
+<dialog id="scheme-dialog" class="dialog" aria-labelledby="scheme-dialog-title">
+    <form id="scheme-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="scheme-dialog-title">New scheme</h2>
+                <p id="scheme-dialog-description" class="muted small">
+                    The scheme code is generated automatically and the scheme starts as a draft.
+                </p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="scheme-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+
+        <div class="dialog__body">
+            <div id="scheme-form-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="scheme-id" name="id" type="hidden">
+
+            <fieldset class="form-section">
+                <legend>Scheme details</legend>
+                <div class="form-grid">
+                    <div class="field field--full">
+                        <label for="scheme-name">Name <span class="required-mark">*</span></label>
+                        <input id="scheme-name" name="name" class="input" type="text"
+                               maxlength="150" required>
+                    </div>
+                    <div class="field">
+                        <label for="scheme-benefit-type">Benefit type <span class="required-mark">*</span></label>
+                        <select id="scheme-benefit-type" name="benefitType" class="select" required>
+                            <option value="">Select…</option>
+                            <option value="CASH">Cash</option>
+                            <option value="KIT">Kit</option>
+                            <option value="SERVICE">Service</option>
+                            <option value="SCHOLARSHIP">Scholarship</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="scheme-amount">Fixed benefit amount (INR)</label>
+                        <input id="scheme-amount" name="defaultBenefitAmount" class="input"
+                               type="number" min="0" step="0.01" inputmode="decimal">
+                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset class="form-section">
+                <legend>Descriptions</legend>
+                <div class="form-grid">
+                    <div class="field field--full">
+                        <label for="scheme-description">Description <span class="required-mark">*</span></label>
+                        <textarea id="scheme-description" name="description" class="input"
+                                  rows="3" required></textarea>
+                    </div>
+                    <div class="field field--full">
+                        <label for="scheme-eligibility">Eligibility criteria summary <span class="required-mark">*</span></label>
+                        <textarea id="scheme-eligibility" name="eligibilityCriteria" class="input"
+                                  rows="3" required></textarea>
+                        <p class="hint">Shown to applicants. The machine-checked conditions are configured separately.</p>
+                    </div>
+                    <div class="field field--full">
+                        <label for="scheme-benefit-details">Benefit details <span class="required-mark">*</span></label>
+                        <textarea id="scheme-benefit-details" name="benefitDetails" class="input"
+                                  rows="3" required></textarea>
+                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset class="form-section">
+                <legend>Application window and instalments</legend>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="scheme-open-from">Applications open</label>
+                        <input id="scheme-open-from" name="applicationOpenFrom" class="input" type="date">
+                    </div>
+                    <div class="field">
+                        <label for="scheme-open-to">Applications close</label>
+                        <input id="scheme-open-to" name="applicationOpenTo" class="input" type="date">
+                    </div>
+                    <div class="field">
+                        <label for="scheme-max-installments">Maximum instalments</label>
+                        <input id="scheme-max-installments" name="maxInstallments" class="input"
+                               type="number" min="1" max="24" step="1" value="1" required>
+                    </div>
+                    <div class="field">
+                        <label for="scheme-allows-installments">Allow instalments</label>
+                        <select id="scheme-allows-installments" name="allowsInstallments" class="select">
+                            <option value="false">No, a single payment</option>
+                            <option value="true">Yes, pay in instalments</option>
+                        </select>
+                        <p class="hint">Enabling instalments requires at least two.</p>
+                    </div>
+                </div>
+            </fieldset>
+        </div>
+
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="scheme-dialog">
+                Cancel
+            </button>
+            <button id="scheme-submit" class="btn btn--primary" type="submit">Create scheme</button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- Status -->
+<dialog id="status-dialog" class="dialog" aria-labelledby="status-dialog-title">
+    <form id="status-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="status-dialog-title">Change scheme status</h2>
+                <p id="status-scheme-name" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="status-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+        <div class="dialog__body">
+            <div id="status-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="status-scheme-id" type="hidden">
+            <div class="field">
+                <label for="status-select">New status</label>
+                <select id="status-select" name="status" class="select" required>
+                    <option value="DRAFT">Draft</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                </select>
+                <p class="hint">
+                    Only active schemes inside their application window are visible to
+                    beneficiaries and accept new applications.
+                </p>
+            </div>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="status-dialog">
+                Cancel
+            </button>
+            <button id="status-submit" class="btn btn--primary" type="submit">Update status</button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- Eligibility rules -->
+<dialog id="rules-dialog" class="dialog dialog--wide" aria-labelledby="rules-dialog-title">
+    <form id="rules-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="rules-dialog-title">Eligibility conditions</h2>
+                <p id="rules-scheme-name" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="rules-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+        <div class="dialog__body">
+            <div id="rules-alert" class="alert alert--danger" role="alert" hidden></div>
+            <p class="muted small">
+                Conditions are advisory checks against the applicant's recorded details.
+                Numeric fields accept EQ, NEQ, GT, GTE, LT, LTE and BETWEEN; text fields
+                accept EQ, NEQ and IN (comma-separated values).
+            </p>
+            <div id="rules-container" class="stack"></div>
+            <button id="add-rule-button" class="btn btn--secondary btn--sm mt-3" type="button">
+                Add condition
+            </button>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="rules-dialog">
+                Cancel
+            </button>
+            <button id="rules-submit" class="btn btn--primary" type="submit">Save conditions</button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- Required documents -->
+<dialog id="documents-dialog" class="dialog dialog--wide" aria-labelledby="documents-dialog-title">
+    <form id="documents-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="documents-dialog-title">Required documents</h2>
+                <p id="documents-scheme-name" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="documents-dialog"
+                    aria-label="Close dialog">✕</button>
+        </header>
+        <div class="dialog__body">
+            <div id="documents-alert" class="alert alert--danger" role="alert" hidden></div>
+            <p class="muted small">
+                Each document type may be listed once. Mandatory documents must be uploaded
+                before an application can be submitted.
+            </p>
+            <div id="documents-container" class="stack"></div>
+            <button id="add-document-button" class="btn btn--secondary btn--sm mt-3" type="button">
+                Add document
+            </button>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="documents-dialog">
+                Cancel
+            </button>
+            <button id="documents-submit" class="btn btn--primary" type="submit">
+                Save requirements
+            </button>
+        </footer>
+    </form>
+</dialog>
+
+<template id="rule-row-template">
+    <div class="rule-row card" data-rule-row>
+        <div class="form-grid">
+            <div class="field">
+                <label>Field</label>
+                <select class="select" data-rule-field>
+                    <option value="AGE">Age</option>
+                    <option value="ANNUAL_INCOME">Annual income</option>
+                    <option value="GENDER">Gender</option>
+                    <option value="CATEGORY">Social category</option>
+                    <option value="STATE">State</option>
+                    <option value="DISTRICT">District</option>
+                    <option value="OCCUPATION">Occupation</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Operator</label>
+                <select class="select" data-rule-operator>
+                    <option value="EQ">Equals</option>
+                    <option value="NEQ">Not equals</option>
+                    <option value="GT">Greater than</option>
+                    <option value="GTE">Greater than or equal</option>
+                    <option value="LT">Less than</option>
+                    <option value="LTE">Less than or equal</option>
+                    <option value="IN">In list</option>
+                    <option value="BETWEEN">Between</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Value</label>
+                <input class="input" type="text" maxlength="100" data-rule-value1>
+            </div>
+            <div class="field">
+                <label>Second value</label>
+                <input class="input" type="text" maxlength="100" data-rule-value2>
+            </div>
+            <div class="field">
+                <label>Display order</label>
+                <input class="input" type="number" min="1" step="1" value="1" data-rule-order>
+            </div>
+            <div class="field">
+                <label>Active</label>
+                <select class="select" data-rule-active>
+                    <option value="true">Yes</option>
+                    <option value="false">No</option>
+                </select>
+            </div>
+            <div class="field field--full">
+                <label>Failure message</label>
+                <input class="input" type="text" maxlength="255" data-rule-message>
+            </div>
+            <div class="field field--full">
+                <button class="btn btn--danger btn--sm" type="button" data-remove-rule>
+                    Remove condition
+                </button>
+            </div>
+        </div>
+    </div>
+</template>
+
+<template id="document-row-template">
+    <div class="document-row card" data-document-row>
+        <div class="form-grid">
+            <div class="field">
+                <label>Document type</label>
+                <select class="select" data-document-type>
+                    <option value="IDENTITY_PROOF">Identity proof</option>
+                    <option value="INCOME_CERTIFICATE">Income certificate</option>
+                    <option value="RESIDENCE_PROOF">Residence proof</option>
+                    <option value="BANK_PASSBOOK">Bank passbook</option>
+                    <option value="PHOTO">Photograph</option>
+                    <option value="DISABILITY_CERTIFICATE">Disability certificate</option>
+                    <option value="STUDENT_PROOF">Student proof</option>
+                    <option value="LAND_RECORD">Land record</option>
+                    <option value="OTHER">Other</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Label</label>
+                <input class="input" type="text" maxlength="120" data-document-label>
+            </div>
+            <div class="field">
+                <label>Mandatory</label>
+                <select class="select" data-document-mandatory>
+                    <option value="true">Yes</option>
+                    <option value="false">No</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Display order</label>
+                <input class="input" type="number" min="1" step="1" value="1" data-document-order>
+            </div>
+            <div class="field field--full">
+                <button class="btn btn--danger btn--sm" type="button" data-remove-document>
+                    Remove document
+                </button>
+            </div>
+        </div>
+    </div>
+</template>
+
+<div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+<script type="module" src="/js/pages/schemes.js"></script>
+</body>
+</html>

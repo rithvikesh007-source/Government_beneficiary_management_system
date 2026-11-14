@@ -46,9 +46,20 @@ export async function initShell({ pageTitle, activePath }) {
 
 function navItems(me) {
     const items = [
-        { href: "/app.html", label: "Overview" }
+        { href: "/app.html", label: "Overview" },
+        { href: "/pages/shared/applications.html", label: "Applications" },
+        { href: "/pages/shared/schemes.html", label: "Schemes" }
     ];
-    if (me.roles.includes("ADMINISTRATOR")) {
+    const roles = me.roles ?? [];
+    if (roles.includes("BENEFICIARY")) {
+        items.push({ href: "/pages/beneficiary/profile.html", label: "My profile" });
+    }
+    if (roles.includes("ADMINISTRATOR")
+            || roles.includes("DATA_ENTRY_OPERATOR")
+            || roles.includes("REPORT_OFFICER")) {
+        items.push({ href: "/pages/shared/beneficiaries.html", label: "Beneficiaries" });
+    }
+    if (roles.includes("ADMINISTRATOR")) {
         items.push({ href: "/pages/admin/users.html", label: "User management" });
     }
     items.push({ href: "/app.html#security", label: "Security" });

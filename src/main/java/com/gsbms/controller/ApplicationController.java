@@ -1,6 +1,7 @@
 package com.gsbms.controller;
 
 import com.gsbms.domain.enums.ApplicationStatus;
+import com.gsbms.domain.enums.DocumentTypeCode;
 import com.gsbms.dto.application.ApplicationDetailResponse;
 import com.gsbms.dto.application.ApplicationHistoryResponse;
 import com.gsbms.dto.application.ApplicationSummaryResponse;
@@ -12,10 +13,19 @@ import com.gsbms.dto.application.UpdateApplicationRequest;
 import com.gsbms.dto.application.VerificationRequest;
 import com.gsbms.dto.application.WithdrawApplicationRequest;
 import com.gsbms.dto.common.PageResponse;
+import com.gsbms.dto.document.DocumentDecisionRequest;
+import com.gsbms.dto.document.DocumentFile;
+import com.gsbms.dto.document.DocumentResponse;
 import com.gsbms.service.ApplicationWorkflowService;
 import jakarta.validation.Valid;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Application endpoints. Reads are authenticated and then scoped by role and
@@ -59,6 +70,44 @@ public class ApplicationController {
     @GetMapping("/{id}/history")
     public List<ApplicationHistoryResponse> history(@PathVariable Long id) {
         return workflowService.history(id);
+    }
+
+    @GetMapping("/{id}/documents")
+    public List<DocumentResponse> documents(@PathVariable Long id) {
+        return workflowService.documents(id);
+    }
+
+    @PostMapping(value = "/{id}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('BENEFICIARY', 'DATA_ENTRY_OPERATOR')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApplicationDetailResponse uploadDocument(
+            @PathVariable Long id,
+            @RequestParam DocumentTypeCode documentType,
+            @RequestParam("file") MultipartFile file) {
+        return workflowService.uploadDocument(id, documentType, file);
+    }
+
+    @GetMapping("/{id}/documents/{documentId}/download")
+    public ResponseEntity<Resource> downloadDocument(@PathVariable Long id,
+                                                     @PathVariable Long documentId) {
+        DocumentFile file = workflowService.downloadDocument(id, documentId);
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename(file.filename(), StandardCharsets.UTF_8)
+                .build();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .contentLength(file.sizeBytes())
+                .body(file.resource());
+    }
+
+    @PostMapping("/{id}/documents/{documentId}/review")
+    @PreAuthorize("hasRole('VERIFIER')")
+    public ApplicationDetailResponse reviewDocument(
+            @PathVariable Long id,
+            @PathVariable Long documentId,
+            @Valid @RequestBody DocumentDecisionRequest request) {
+        return workflowService.reviewDocument(id, documentId, request);
     }
 
     @PostMapping

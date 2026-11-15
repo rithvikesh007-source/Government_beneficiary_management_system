@@ -378,6 +378,85 @@
     </form>
 </dialog>
 
+<!-- Document upload -->
+<dialog id="document-upload-dialog" class="dialog" aria-labelledby="document-upload-title">
+    <form id="document-upload-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="document-upload-title">Upload document</h2>
+                <p id="document-upload-description" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="document-upload-dialog"
+                    aria-label="Close dialog">X</button>
+        </header>
+        <div class="dialog__body">
+            <div id="document-upload-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="document-upload-application-id" type="hidden">
+            <div class="field">
+                <label for="document-upload-type">Document type <span class="required-mark">*</span></label>
+                <select id="document-upload-type" name="documentType" class="select" required></select>
+            </div>
+            <div class="field mt-4">
+                <label for="document-upload-file">File <span class="required-mark">*</span></label>
+                <input id="document-upload-file" name="file" class="input" type="file"
+                       accept=".pdf,.jpg,.jpeg,.png" required>
+                <p class="hint">
+                    PDF, JPG or PNG. Uploading a new version supersedes the current file,
+                    which must then be verified again.
+                </p>
+            </div>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="document-upload-dialog">
+                Cancel
+            </button>
+            <button id="document-upload-submit" class="btn btn--primary" type="submit">
+                Upload document
+            </button>
+        </footer>
+    </form>
+</dialog>
+
+<!-- Document review -->
+<dialog id="document-review-dialog" class="dialog" aria-labelledby="document-review-title">
+    <form id="document-review-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="document-review-title">Review document</h2>
+                <p id="document-review-subtitle" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="document-review-dialog"
+                    aria-label="Close dialog">X</button>
+        </header>
+        <div class="dialog__body">
+            <div id="document-review-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="document-review-application-id" type="hidden">
+            <input id="document-review-document-id" type="hidden">
+            <div class="field">
+                <label for="document-review-decision">Decision <span class="required-mark">*</span></label>
+                <select id="document-review-decision" name="decision" class="select" required>
+                    <option value="VERIFY">Verify document</option>
+                    <option value="REJECT">Reject document</option>
+                </select>
+            </div>
+            <div class="field mt-4">
+                <label for="document-review-remarks">Remarks</label>
+                <textarea id="document-review-remarks" name="remarks" class="textarea"
+                          rows="4" maxlength="1000"></textarea>
+                <p class="hint">A rejection needs a reason of at least 10 characters.</p>
+            </div>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="document-review-dialog">
+                Cancel
+            </button>
+            <button id="document-review-submit" class="btn btn--primary" type="submit">
+                Save review
+            </button>
+        </footer>
+    </form>
+</dialog>
+
 <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 <script type="module" src="/js/pages/applications.js"></script>
 </body>

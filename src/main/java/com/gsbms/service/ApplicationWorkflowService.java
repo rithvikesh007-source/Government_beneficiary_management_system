@@ -7,6 +7,7 @@ import com.gsbms.domain.enums.ApplicationAction;
 import com.gsbms.domain.enums.ApplicationStatus;
 import com.gsbms.domain.enums.AuditAction;
 import com.gsbms.domain.enums.BeneficiaryStatus;
+import com.gsbms.domain.enums.DocumentDecision;
 import com.gsbms.domain.enums.DocumentStatus;
 import com.gsbms.domain.enums.DocumentTypeCode;
 import com.gsbms.domain.enums.EligibilityResult;
@@ -29,6 +30,10 @@ import com.gsbms.dto.application.UpdateApplicationRequest;
 import com.gsbms.dto.application.VerificationRequest;
 import com.gsbms.dto.application.WithdrawApplicationRequest;
 import com.gsbms.dto.common.PageResponse;
+import com.gsbms.dto.document.DocumentDecisionRequest;
+import com.gsbms.dto.document.DocumentFile;
+import com.gsbms.dto.document.DocumentResponse;
+import com.gsbms.dto.scheme.RequiredDocumentResponse;
 import com.gsbms.entity.Application;
 import com.gsbms.entity.ApplicationHistory;
 import com.gsbms.entity.Beneficiary;
@@ -51,9 +56,11 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.data.domain.Page;
@@ -62,6 +69,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Application lifecycle and role-scoped work queues.
@@ -107,6 +115,7 @@ public class ApplicationWorkflowService {
     private final SchemeRepository schemeRepository;
     private final UserAccountRepository userAccountRepository;
     private final DocumentRepository documentRepository;
+    private final DocumentStorageService documentStorageService;
     private final SystemSettingRepository systemSettingRepository;
     private final ApplicationCodeAllocator applicationCodeAllocator;
     private final AuditService auditService;
@@ -119,6 +128,7 @@ public class ApplicationWorkflowService {
                                       SchemeRepository schemeRepository,
                                       UserAccountRepository userAccountRepository,
                                       DocumentRepository documentRepository,
+                                      DocumentStorageService documentStorageService,
                                       SystemSettingRepository systemSettingRepository,
                                       ApplicationCodeAllocator applicationCodeAllocator,
                                       AuditService auditService,
@@ -130,6 +140,7 @@ public class ApplicationWorkflowService {
         this.schemeRepository = schemeRepository;
         this.userAccountRepository = userAccountRepository;
         this.documentRepository = documentRepository;
+        this.documentStorageService = documentStorageService;
         this.systemSettingRepository = systemSettingRepository;
         this.applicationCodeAllocator = applicationCodeAllocator;
         this.auditService = auditService;
@@ -488,6 +499,155 @@ public class ApplicationWorkflowService {
                             + " needs correction: " + reason);
         }
         return toDetail(application);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Document actions                                                   */
+    /* ------------------------------------------------------------------ */
+
+    @Transactional(readOnly = true)
+    public List<DocumentResponse> documents(Long id) {
+        Application application = findApplication(id);
+        ensureCanRead(application, CurrentUser.require());
+        return documentResponses(application);
+    }
+
+    @Transactional
+    public ApplicationDetailResponse uploadDocument(Long id, DocumentTypeCode documentType,
+                                                    MultipartFile file) {
+        AppUserDetails current = CurrentUser.require();
+        Application application = findApplication(id);
+        ensureOwnerOrCreator(application, current);
+        if (application.getStatus() != ApplicationStatus.DRAFT
+                && application.getStatus() != ApplicationStatus.NEEDS_CORRECTION) {
+            throw invalidTransition(application, "upload documents");
+        }
+        if (documentType == null) {
+            throw ApiException.badRequest("DOCUMENT_TYPE_REQUIRED",
+                    "Select the document type being uploaded.");
+        }
+        SchemeRequiredDocument requirement = requirementsByType(application.getScheme())
+                .get(documentType);
+        if (requirement == null) {
+            throw ApiException.badRequest("DOCUMENT_TYPE_NOT_REQUIRED",
+                    "The selected scheme does not ask for this document.");
+        }
+
+        UserAccount uploader = userAccountRepository.findById(current.getId())
+                .orElseThrow(() -> ApiException.notFound("The signed-in account no longer exists."));
+
+        documentRepository
+                .findByApplicationIdAndDocumentTypeCodeAndCurrentTrue(application.getId(),
+                        documentType)
+                .ifPresent(existing -> {
+                    existing.setCurrent(false);
+                    existing.setStatus(DocumentStatus.SUPERSEDED);
+                    documentRepository.save(existing);
+                });
+
+        DocumentStorageService.StoredFile stored =
+                documentStorageService.store(application.getId(), file);
+        int versionNo = documentRepository.findMaxVersionNo(application.getId(), documentType) + 1;
+        Document document = new Document(application, documentType, stored.originalFilename(),
+                stored.storedFilename(), stored.storagePath(), stored.contentType(),
+                stored.sizeBytes(), stored.sha256(), uploader);
+        document.setVersionNo(versionNo);
+        document.setCurrent(true);
+        document.setStatus(DocumentStatus.PENDING);
+        try {
+            documentRepository.saveAndFlush(document);
+        } catch (RuntimeException ex) {
+            documentStorageService.deleteQuietly(stored.storagePath());
+            throw ex;
+        }
+
+        auditService.recordCurrent(AuditAction.DOCUMENT_UPLOADED, "Document", document.getId(),
+                null, application.getApplicationNo() + ":" + documentType.name()
+                        + ":v" + versionNo);
+        return toDetail(application);
+    }
+
+    @Transactional
+    public ApplicationDetailResponse reviewDocument(Long id, Long documentId,
+                                                    DocumentDecisionRequest request) {
+        AppUserDetails current = CurrentUser.require();
+        Application application = findApplication(id);
+        if (application.getStatus() != ApplicationStatus.UNDER_VERIFICATION) {
+            throw invalidTransition(application, "review documents");
+        }
+        if (application.getAssignedVerifier() == null
+                || !application.getAssignedVerifier().getId().equals(current.getId())) {
+            throw forbidden("Only the assigned verifier can review these documents.");
+        }
+        Document document = documentRepository.findByIdAndApplicationId(documentId, id)
+                .orElseThrow(() -> ApiException.notFound(
+                        "No document with id " + documentId + " on this application."));
+        if (!document.isCurrent()) {
+            throw ApiException.conflict("DOCUMENT_NOT_CURRENT",
+                    "Only the current version of a document can be reviewed.");
+        }
+        if (document.getStatus() != DocumentStatus.PENDING) {
+            throw ApiException.conflict("DOCUMENT_ALREADY_REVIEWED",
+                    "This document version has already been reviewed.");
+        }
+
+        UserAccount reviewer = userAccountRepository.findById(current.getId())
+                .orElseThrow(() -> ApiException.notFound("The signed-in account no longer exists."));
+        DocumentDecision decision = request == null ? null : request.decision();
+        if (decision == null) {
+            throw ApiException.badRequest("DOCUMENT_DECISION_REQUIRED",
+                    "Select whether the document is verified or rejected.");
+        }
+        String remarks = normalizeRemarks(request.remarks());
+        String label = requirementLabel(application.getScheme(), document.getDocumentTypeCode());
+
+        if (decision == DocumentDecision.REJECT) {
+            String reason = requireRemarks(remarks,
+                    "A rejection reason of at least 10 characters is required.");
+            document.setStatus(DocumentStatus.REJECTED);
+            document.setVerificationRemarks(reason);
+            document.setVerifiedBy(reviewer);
+            document.setVerifiedAt(now());
+            documentRepository.saveAndFlush(document);
+
+            recordHistory(application, ApplicationStatus.UNDER_VERIFICATION,
+                    ApplicationStatus.UNDER_VERIFICATION, ApplicationAction.DOCUMENT_REJECTED,
+                    label + " rejected: " + reason, current, RoleCode.VERIFIER);
+            auditService.recordCurrent(AuditAction.DOCUMENT_REJECTED, "Document",
+                    document.getId(), DocumentStatus.PENDING.name(), DocumentStatus.REJECTED.name());
+            notifyBeneficiary(application, NotificationType.CORRECTION_REQUESTED,
+                    "Document rejected",
+                    "The document " + label + " for application "
+                            + application.getApplicationNo() + " was rejected: " + reason);
+        } else {
+            document.setStatus(DocumentStatus.VERIFIED);
+            document.setVerificationRemarks(remarks);
+            document.setVerifiedBy(reviewer);
+            document.setVerifiedAt(now());
+            documentRepository.saveAndFlush(document);
+
+            recordHistory(application, ApplicationStatus.UNDER_VERIFICATION,
+                    ApplicationStatus.UNDER_VERIFICATION, ApplicationAction.DOCUMENT_VERIFIED,
+                    remarks == null ? label + " verified." : label + " verified: " + remarks,
+                    current, RoleCode.VERIFIER);
+            auditService.recordCurrent(AuditAction.DOCUMENT_VERIFIED, "Document",
+                    document.getId(), DocumentStatus.PENDING.name(), DocumentStatus.VERIFIED.name());
+        }
+        return toDetail(application);
+    }
+
+    @Transactional
+    public DocumentFile downloadDocument(Long id, Long documentId) {
+        Application application = findApplication(id);
+        ensureCanRead(application, CurrentUser.require());
+        Document document = documentRepository.findByIdAndApplicationId(documentId, id)
+                .orElseThrow(() -> ApiException.notFound(
+                        "No document with id " + documentId + " on this application."));
+        DocumentStorageService.StoredContent content = documentStorageService.load(document);
+        auditService.recordCurrent(AuditAction.DOCUMENT_DOWNLOADED, "Document", document.getId(),
+                null, application.getApplicationNo() + ":v" + document.getVersionNo());
+        return new DocumentFile(content.resource(), content.filename(), content.contentType(),
+                content.sizeBytes());
     }
 
     /* ------------------------------------------------------------------ */
@@ -1015,7 +1175,8 @@ public class ApplicationWorkflowService {
                         scheme.getMaxInstallments(),
                         scheme.getApplicationOpenFrom(),
                         scheme.getApplicationOpenTo(),
-                        scheme.getStatus()),
+                        scheme.getStatus(),
+                        requiredDocumentResponses(scheme)),
                 readSnapshot(application.getBeneficiarySnapshot()),
                 toStaffRef(application.getAssignedVerifier()),
                 toStaffRef(application.getAssignedOfficer()),
@@ -1027,7 +1188,79 @@ public class ApplicationWorkflowService {
                 application.getCorrectionCount(),
                 application.getCreatedAt(),
                 application.getUpdatedAt(),
+                documentResponses(application),
                 history);
+    }
+
+    private static List<RequiredDocumentResponse> requiredDocumentResponses(Scheme scheme) {
+        return scheme.getRequiredDocuments().stream()
+                .sorted(Comparator.comparingInt(SchemeRequiredDocument::getDisplayOrder)
+                        .thenComparing(SchemeRequiredDocument::getDocumentTypeCode))
+                .map(requirement -> new RequiredDocumentResponse(
+                        requirement.getId(),
+                        requirement.getDocumentTypeCode(),
+                        requirement.getLabel(),
+                        requirement.isMandatory(),
+                        requirement.getDisplayOrder()))
+                .toList();
+    }
+
+    private Map<DocumentTypeCode, SchemeRequiredDocument> requirementsByType(Scheme scheme) {
+        Map<DocumentTypeCode, SchemeRequiredDocument> result = new LinkedHashMap<>();
+        scheme.getRequiredDocuments().stream()
+                .sorted(Comparator.comparingInt(SchemeRequiredDocument::getDisplayOrder)
+                        .thenComparing(SchemeRequiredDocument::getDocumentTypeCode))
+                .forEach(requirement -> result.put(requirement.getDocumentTypeCode(), requirement));
+        return result;
+    }
+
+    private String requirementLabel(Scheme scheme, DocumentTypeCode documentType) {
+        SchemeRequiredDocument requirement = requirementsByType(scheme).get(documentType);
+        return requirement == null ? humanize(documentType) : requirement.getLabel();
+    }
+
+    private List<DocumentResponse> documentResponses(Application application) {
+        Map<DocumentTypeCode, SchemeRequiredDocument> requirements =
+                requirementsByType(application.getScheme());
+        return documentRepository
+                .findByApplicationIdOrderByDocumentTypeCodeAscVersionNoDesc(application.getId())
+                .stream()
+                .map(document -> toDocument(document, requirements.get(document.getDocumentTypeCode())))
+                .toList();
+    }
+
+    private static DocumentResponse toDocument(Document document,
+                                               SchemeRequiredDocument requirement) {
+        UserAccount uploadedBy = document.getUploadedBy();
+        UserAccount verifiedBy = document.getVerifiedBy();
+        return new DocumentResponse(
+                document.getId(),
+                document.getApplication().getId(),
+                document.getDocumentTypeCode(),
+                requirement == null ? humanize(document.getDocumentTypeCode()) : requirement.getLabel(),
+                requirement != null && requirement.isMandatory(),
+                document.getOriginalFilename(),
+                document.getContentType(),
+                document.getSizeBytes(),
+                document.getSha256(),
+                document.getStatus(),
+                document.isCurrent(),
+                document.getVersionNo(),
+                uploadedBy == null ? null : uploadedBy.getId(),
+                uploadedBy == null ? null : uploadedBy.getFullName(),
+                document.getCreatedAt(),
+                verifiedBy == null ? null : verifiedBy.getId(),
+                verifiedBy == null ? null : verifiedBy.getFullName(),
+                document.getVerifiedAt(),
+                document.getVerificationRemarks());
+    }
+
+    private static String humanize(DocumentTypeCode documentType) {
+        if (documentType == null) {
+            return "Document";
+        }
+        String words = documentType.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+        return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
     private ApplicationHistoryResponse toHistory(ApplicationHistory entry) {

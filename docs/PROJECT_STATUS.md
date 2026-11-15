@@ -1,6 +1,6 @@
 # GSBMS — Project Status
 
-Last updated: 2026-11-14
+Last updated: 2026-11-15
 
 ## Phase checklist
 
@@ -20,8 +20,8 @@ Last updated: 2026-11-14
 | 4 | Beneficiary management | Complete | Directory, registration, scoped reads, status control, self-profile, account linking |
 | 5 | Scheme management | Complete | Catalogue, status control, configurable rules and required documents |
 | 6 | Application workflow | Complete | Drafts, submission guards, role queues, claims, verification, corrections, decisions, assignment, cancellation |
-| 7 | Document management | Next | |
-| 8 | Eligibility + review | Pending | |
+| 7 | Document management | Complete | Private storage, validation, SHA-256, versioning, authorised download, per-document review |
+| 8 | Eligibility + review | Next | |
 | 9 | Benefit disbursement | Pending | |
 | 10 | Notifications + reports | Pending | |
 | 11 | Full test suite + API documentation | Pending | |
@@ -317,11 +317,61 @@ Last updated: 2026-11-14
 | Applications page protection | Pass — `PageAccessSecurityTest` |
 | Full test suite | Pass — 65 tests, 0 failures, 0 errors |
 
+## Phase 7 file inventory
+
+### Backend
+
+| File | Purpose |
+|---|---|
+| `domain/enums/DocumentDecision.java` | `VERIFY` and `REJECT` document review outcomes |
+| `dto/document/DocumentResponse.java` | Version metadata, label, mandatory flag, uploader and reviewer |
+| `dto/document/DocumentDecisionRequest.java` | Review request with remark validation |
+| `dto/document/DocumentFile.java` | Authorised download payload |
+| `service/DocumentStorageService.java` | Private storage, path containment, extension/content-type/magic-byte/size validation, SHA-256 and integrity checks |
+| `service/ApplicationWorkflowService.java` | Document listing, upload, supersession, review and download with role scoping |
+| `controller/ApplicationController.java` | Multipart upload, listing, download and review endpoints |
+| `dto/application/ApplicationSchemeResponse.java` | Scheme required-document set embedded in application detail |
+| `dto/application/ApplicationDetailResponse.java` | Uploaded document versions embedded in application detail |
+| `domain/enums/AuditAction.java` | `DOCUMENT_DOWNLOADED` audit action |
+
+### Frontend
+
+| File | Purpose |
+|---|---|
+| `static/pages/shared/applications.html` + `js/pages/applications.js` | Documents panel, required-document checklist, version history, upload/replace and verifier review dialogs |
+
+### Tests and documentation
+
+| File | Purpose |
+|---|---|
+| `src/test/java/com/gsbms/integration/DocumentManagementTest.java` | 7 integration tests for uploads, validation, versioning, guards, review and downloads |
+| `src/test/resources/application-test.yml` | Isolated `target/test-uploads` storage root |
+| `docs/07-document-management.md` | Storage design, validation rules, permissions, endpoints, UI and test guide |
+
+## Verification log (Phase 7)
+
+| Check | Result |
+|---|---|
+| Valid upload creates version 1 and stores metadata | Pass — `DocumentManagementTest` |
+| Re-upload supersedes the previous current row and creates version 2 | Pass |
+| Download streams the authorised file with attachment headers and audit row | Pass |
+| Disallowed extension, fake PDF, unconfigured type and oversize file rejected | Pass |
+| Submission blocked until mandatory documents exist | Pass |
+| Verification and approval blocked until mandatory documents are verified | Pass |
+| Only the assigned verifier reviews a pending current version | Pass |
+| Rejection requires remarks, blocks completion and unlocks after correction | Pass |
+| Download scoping for owner, DEO, administrator and unrelated beneficiary | Pass |
+| SHA-256 mismatch returns `409 DOCUMENT_INTEGRITY_FAILED` | Pass |
+| Owner/creating-DEO-only uploads and editable-state guard | Pass |
+| Full test suite | Pass — 72 tests, 0 failures, 0 errors |
+
 ## Next phase
 
-Phase 7 — document management: validated uploads, private storage, SHA-256
-integrity, versioning, authorised download, per-document verifier decisions and
-the documents panel in the application workspace.
+Phase 8 — eligibility evaluation and advisory checks: typed rule evaluation
+against the beneficiary record, persisted result and explanation, a re-check
+endpoint with audit coverage, and eligibility presentation in the application
+workspace and scheme catalogue. Automated eligibility remains advisory, not an
+official approval.
 
 ## Next phase (historical)
 

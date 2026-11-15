@@ -23,7 +23,8 @@ disbursement, notifications and reporting.
 | 4 | Beneficiary management | **Complete** |
 | 5 | Scheme management | **Complete** |
 | 6 | Application workflow | **Complete** |
-| 7–12 | Documents, eligibility/review, disbursement, reports, tests, deployment | In progress |
+| 7 | Document management | **Complete** |
+| 8—12 | Eligibility/review, disbursement, reports, tests, deployment | In progress |
 
 Detailed plan and design decisions: [`docs/00-project-plan.md`](docs/00-project-plan.md).
 Phase tracking: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
@@ -142,6 +143,7 @@ scripts\dev.cmd test -Dtest=SecurityBaselineTest
 scripts\dev.cmd test -Dtest=RepositoryIntegrationTest
 scripts\dev.cmd test -Dtest=DemoDataSeederTest
 scripts\dev.cmd test -Dtest=ApplicationWorkflowTest
+scripts\dev.cmd test -Dtest=DocumentManagementTest
 
 # Health check against a running instance
 curl.exe http://localhost:8080/api/health
@@ -241,11 +243,10 @@ SE_project/
 
 ---
 
-## Known limitations at Phase 6
+## Known limitations at Phase 7
 
-- Document upload and per-document verification decisions are delivered in
-  Phase 7; submission checks that a current mandatory document exists, while
-  verification and approval require those documents to be verified.
+- Files are stored on the local filesystem; there is no object store or virus
+  scanner in this prototype.
 - Eligibility conditions are configured and validated but not yet evaluated; the
   advisory engine and eligibility-check endpoint arrive in Phase 8.
 - Disbursement records, notification centre and reporting dashboards are
@@ -266,6 +267,7 @@ SE_project/
 | [`docs/04-beneficiary-management.md`](docs/04-beneficiary-management.md) | Beneficiary directory, permissions, endpoints and tests |
 | [`docs/05-scheme-management.md`](docs/05-scheme-management.md) | Scheme catalogue, configuration rules and tests |
 | [`docs/06-application-workflow.md`](docs/06-application-workflow.md) | Application lifecycle, queues, guards, endpoints and tests |
+| [`docs/07-document-management.md`](docs/07-document-management.md) | Private uploads, versioning, review decisions, downloads and tests |
 | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) | Phase checklist, file inventory and verification logs |
 
 ---

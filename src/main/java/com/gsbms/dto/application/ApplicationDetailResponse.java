@@ -2,6 +2,7 @@ package com.gsbms.dto.application;
 
 import com.gsbms.domain.enums.ApplicationStatus;
 import com.gsbms.domain.enums.EligibilityResult;
+import com.gsbms.dto.document.DocumentResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ public record ApplicationDetailResponse(
         int correctionCount,
         Instant createdAt,
         Instant updatedAt,
+        List<DocumentResponse> documents,
         List<ApplicationHistoryResponse> history
 ) {
 

@@ -22,6 +22,7 @@ const state = {
     totalPages: 0,
     totalElements: 0,
     detailId: null,
+    detail: null,
     editingId: null
 };
 
@@ -96,7 +97,24 @@ const elements = {
     assignDescription: document.getElementById("assign-dialog-description"),
     assignLabel: document.getElementById("assign-label"),
     assignUser: document.getElementById("assign-user"),
-    assignSubmit: document.getElementById("assign-submit")
+    assignSubmit: document.getElementById("assign-submit"),
+
+    documentUploadForm: document.getElementById("document-upload-form"),
+    documentUploadAlert: document.getElementById("document-upload-alert"),
+    documentUploadApplicationId: document.getElementById("document-upload-application-id"),
+    documentUploadType: document.getElementById("document-upload-type"),
+    documentUploadFile: document.getElementById("document-upload-file"),
+    documentUploadDescription: document.getElementById("document-upload-description"),
+    documentUploadSubmit: document.getElementById("document-upload-submit"),
+
+    documentReviewForm: document.getElementById("document-review-form"),
+    documentReviewAlert: document.getElementById("document-review-alert"),
+    documentReviewApplicationId: document.getElementById("document-review-application-id"),
+    documentReviewDocumentId: document.getElementById("document-review-document-id"),
+    documentReviewSubtitle: document.getElementById("document-review-subtitle"),
+    documentReviewDecision: document.getElementById("document-review-decision"),
+    documentReviewRemarks: document.getElementById("document-review-remarks"),
+    documentReviewSubmit: document.getElementById("document-review-submit")
 };
 
 const statusLabels = {
@@ -143,6 +161,20 @@ const eligibilityTones = {
     ELIGIBLE: "success",
     INELIGIBLE: "danger",
     NOT_EVALUATED: "neutral"
+};
+
+const documentStatusLabels = {
+    PENDING: "Pending review",
+    VERIFIED: "Verified",
+    REJECTED: "Rejected",
+    SUPERSEDED: "Superseded"
+};
+
+const documentStatusTones = {
+    PENDING: "warning",
+    VERIFIED: "success",
+    REJECTED: "danger",
+    SUPERSEDED: "neutral"
 };
 
 const actionLabels = {
@@ -278,6 +310,25 @@ function statusBadge(status) {
 
 function eligibilityBadge(result) {
     return badge(eligibilityLabels[result] ?? result, eligibilityTones[result] ?? "neutral");
+}
+
+function documentBadge(status) {
+    return badge(documentStatusLabels[status] ?? status,
+        documentStatusTones[status] ?? "neutral");
+}
+
+function formatBytes(value) {
+    const bytes = Number(value);
+    if (!Number.isFinite(bytes) || bytes <= 0) {
+        return "-";
+    }
+    if (bytes < 1024) {
+        return `${bytes} B`;
+    }
+    if (bytes < 1024 * 1024) {
+        return `${(bytes / 1024).toFixed(1)} KB`;
+    }
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function formatAmount(value) {
@@ -439,6 +490,7 @@ async function openDetail(id) {
     try {
         const detail = await api.get(`/api/applications/${id}`);
         state.detailId = detail.id;
+        state.detail = detail;
         renderDetail(detail);
         openDialog("detail-dialog");
     } catch (error) {
@@ -599,10 +651,161 @@ function renderDetail(detail) {
 
         ${remarks.join("")}
 
+        <h3 class="mt-5">Documents</h3>
+        ${renderDocuments(detail)}
+
         <h3 class="mt-5">Timeline</h3>
         ${historyHtml}`;
 
     renderDetailActions(detail);
+}
+
+function renderDocuments(detail) {
+    const requirements = detail.scheme?.requiredDocuments ?? [];
+    const documents = detail.documents ?? [];
+    const status = detail.status;
+    const createdByMe = (detail.history ?? []).some((entry) =>
+        entry.action === "CREATED" && entry.actorId === state.me?.id);
+    const canUpload = (status === "DRAFT" || status === "NEEDS_CORRECTION")
+        && (isBeneficiary() || (isDeo() && createdByMe));
+    const canReview = isVerifier() && status === "UNDER_VERIFICATION"
+        && detail.assignedVerifier?.id === state.me?.id;
+    const currentByType = new Map(
+        documents.filter((document) => document.current)
+            .map((document) => [document.documentTypeCode, document]));
+
+    const actionButtons = (document, requirement) => {
+        const buttons = [];
+        if (document) {
+            buttons.push(`<a class="btn btn--secondary btn--sm"
+                href="/api/applications/${detail.id}/documents/${document.id}/download">Download</a>`);
+        }
+        if (canReview && document && document.status === "PENDING") {
+            buttons.push(`<button class="btn btn--primary btn--sm" type="button"
+                data-document-action="review" data-id="${detail.id}"
+                data-document-id="${document.id}" data-decision="VERIFY"
+                data-label="${escapeHtml(document.label)}">Verify</button>`);
+            buttons.push(`<button class="btn btn--danger btn--sm" type="button"
+                data-document-action="review" data-id="${detail.id}"
+                data-document-id="${document.id}" data-decision="REJECT"
+                data-label="${escapeHtml(document.label)}">Reject</button>`);
+        }
+        if (canUpload && requirement) {
+            buttons.push(`<button class="btn btn--secondary btn--sm" type="button"
+                data-document-action="upload" data-id="${detail.id}"
+                data-type="${requirement.documentTypeCode}"
+                data-label="${escapeHtml(requirement.label)}">${document ? "Replace" : "Upload"}</button>`);
+        }
+        return buttons.join("");
+    };
+
+    const requirementRows = requirements.map((requirement) => {
+        const document = currentByType.get(requirement.documentTypeCode) ?? null;
+        return `
+            <tr>
+                <td>
+                    <div class="table-primary">${escapeHtml(requirement.label)}</div>
+                    <div class="table-secondary">${escapeHtml(requirement.documentTypeCode)}</div>
+                </td>
+                <td>${requirement.mandatory
+                    ? badge("Mandatory", "info") : badge("Optional", "neutral")}</td>
+                <td>${document ? documentBadge(document.status)
+                    : badge("Not uploaded", "neutral")}</td>
+                <td>${document ? `v${document.versionNo}` : "-"}</td>
+                <td>${document
+                    ? `${escapeHtml(document.uploadedByName ?? "-")}
+                       <div class="table-secondary">${formatDateTime(document.uploadedAt)}</div>`
+                    : "-"}</td>
+                <td><div class="table-actions">${actionButtons(document, requirement)}</div></td>
+            </tr>`;
+    }).join("");
+
+    const extraTypes = [...currentByType.keys()]
+        .filter((code) => !requirements.some((requirement) => requirement.documentTypeCode === code));
+    const extraRows = extraTypes.map((code) => {
+        const document = currentByType.get(code);
+        return `
+            <tr>
+                <td>
+                    <div class="table-primary">${escapeHtml(document.label)}</div>
+                    <div class="table-secondary">${escapeHtml(code)}</div>
+                </td>
+                <td>${badge("Not configured", "neutral")}</td>
+                <td>${documentBadge(document.status)}</td>
+                <td>v${document.versionNo}</td>
+                <td>${escapeHtml(document.uploadedByName ?? "-")}
+                    <div class="table-secondary">${formatDateTime(document.uploadedAt)}</div></td>
+                <td><div class="table-actions">${actionButtons(document, null)}</div></td>
+            </tr>`;
+    }).join("");
+
+    const requiredHtml = requirementRows.length === 0
+        ? '<p class="muted small">This scheme does not require any documents.</p>'
+        : `<div class="table-wrap">
+               <table class="data-table">
+                   <caption class="visually-hidden">Required documents</caption>
+                   <thead>
+                   <tr>
+                       <th scope="col">Document</th>
+                       <th scope="col">Requirement</th>
+                       <th scope="col">Status</th>
+                       <th scope="col">Version</th>
+                       <th scope="col">Uploaded</th>
+                       <th scope="col"><span class="visually-hidden">Actions</span></th>
+                   </tr>
+                   </thead>
+                   <tbody>${requirementRows}${extraRows}</tbody>
+               </table>
+           </div>`;
+
+    const historyHtml = documents.length === 0
+        ? ""
+        : `<h4 class="mt-4">All uploaded versions</h4>
+           <div class="table-wrap">
+               <table class="data-table">
+                   <caption class="visually-hidden">Uploaded document versions</caption>
+                   <thead>
+                   <tr>
+                       <th scope="col">Document</th>
+                       <th scope="col">Version</th>
+                       <th scope="col">Status</th>
+                       <th scope="col">File</th>
+                       <th scope="col">Uploaded</th>
+                       <th scope="col">Reviewed by</th>
+                       <th scope="col"><span class="visually-hidden">Actions</span></th>
+                   </tr>
+                   </thead>
+                   <tbody>
+                       ${documents.map((document) => `
+                           <tr>
+                               <td>
+                                   <div class="table-primary">${escapeHtml(document.label)}</div>
+                                   <div class="table-secondary">${document.current
+                                       ? badge("Current", "info") : badge("Superseded", "neutral")}</div>
+                               </td>
+                               <td>v${document.versionNo}</td>
+                               <td>${documentBadge(document.status)}</td>
+                               <td>${escapeHtml(document.originalFilename)}
+                                   <div class="table-secondary">${formatBytes(document.sizeBytes)}</div></td>
+                               <td>${escapeHtml(document.uploadedByName ?? "-")}
+                                   <div class="table-secondary">${formatDateTime(document.uploadedAt)}</div></td>
+                               <td>${document.verifiedByName
+                                   ? `${escapeHtml(document.verifiedByName)}
+                                      <div class="table-secondary">${formatDateTime(document.verifiedAt)}</div>`
+                                   : "-"}
+                                   ${document.verificationRemarks
+                                       ? `<div class="table-secondary">${escapeHtml(document.verificationRemarks)}</div>`
+                                       : ""}</td>
+                               <td><div class="table-actions">
+                                   <a class="btn btn--secondary btn--sm"
+                                      href="/api/applications/${detail.id}/documents/${document.id}/download">Download</a>
+                               </div></td>
+                           </tr>`).join("")}
+                   </tbody>
+               </table>
+           </div>`;
+
+    return `${requiredHtml}${historyHtml}`;
 }
 
 function renderDetailActions(detail) {
@@ -1150,6 +1353,121 @@ async function submitAssignForm(event) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Documents                                                          */
+/* ------------------------------------------------------------------ */
+
+function openDocumentUpload(applicationId, documentType) {
+    const detail = state.detail && state.detail.id === applicationId ? state.detail : null;
+    const requirements = detail?.scheme?.requiredDocuments ?? [];
+    if (!elements.documentUploadType || requirements.length === 0) {
+        toast("This scheme has no configured document types to upload.", "danger");
+        return;
+    }
+    elements.documentUploadType.innerHTML = requirements
+        .map((requirement) =>
+            `<option value="${requirement.documentTypeCode}">${escapeHtml(requirement.label)}${
+                requirement.mandatory ? " (mandatory)" : ""}</option>`)
+        .join("");
+    if (documentType) {
+        elements.documentUploadType.value = documentType;
+    }
+    const selected = requirements.find((requirement) =>
+        requirement.documentTypeCode === (documentType ?? elements.documentUploadType.value));
+    if (elements.documentUploadApplicationId) {
+        elements.documentUploadApplicationId.value = String(applicationId);
+    }
+    if (elements.documentUploadDescription) {
+        elements.documentUploadDescription.textContent = detail
+            ? `Upload ${selected?.label ?? "a document"} for ${detail.applicationNo}.`
+            : "";
+    }
+    if (elements.documentUploadFile) {
+        elements.documentUploadFile.value = "";
+    }
+    hideError("document-upload-alert");
+    openDialog("document-upload-dialog");
+}
+
+async function submitDocumentUpload(event) {
+    event.preventDefault();
+    const id = Number(elements.documentUploadApplicationId?.value);
+    const documentType = elements.documentUploadType?.value;
+    const file = elements.documentUploadFile?.files?.[0] ?? null;
+
+    if (!documentType) {
+        showError("document-upload-alert", "Select the document type.");
+        return;
+    }
+    if (!file) {
+        showError("document-upload-alert", "Choose a file to upload.");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("documentType", documentType);
+    formData.append("file", file);
+
+    setBusy(elements.documentUploadSubmit, true, "Uploading...");
+    try {
+        await api.post(`/api/applications/${id}/documents`, formData);
+        closeDialog("document-upload-dialog");
+        await refreshAfterAction(id, "Document uploaded.");
+    } catch (error) {
+        showError("document-upload-alert",
+            apiErrorMessage(error, "The document could not be uploaded."));
+    } finally {
+        setBusy(elements.documentUploadSubmit, false);
+    }
+}
+
+function openDocumentReview(applicationId, documentId, decision, label) {
+    if (elements.documentReviewApplicationId) {
+        elements.documentReviewApplicationId.value = String(applicationId);
+    }
+    if (elements.documentReviewDocumentId) {
+        elements.documentReviewDocumentId.value = String(documentId);
+    }
+    if (elements.documentReviewSubtitle) {
+        elements.documentReviewSubtitle.textContent = label ?? "";
+    }
+    if (elements.documentReviewDecision) {
+        elements.documentReviewDecision.value = decision ?? "VERIFY";
+    }
+    if (elements.documentReviewRemarks) {
+        elements.documentReviewRemarks.value = "";
+    }
+    hideError("document-review-alert");
+    openDialog("document-review-dialog");
+}
+
+async function submitDocumentReview(event) {
+    event.preventDefault();
+    const id = Number(elements.documentReviewApplicationId?.value);
+    const documentId = Number(elements.documentReviewDocumentId?.value);
+    const decision = elements.documentReviewDecision?.value;
+    const remarks = elements.documentReviewRemarks?.value.trim() ?? "";
+
+    if (decision === "REJECT" && remarks.length < 10) {
+        showError("document-review-alert",
+            "A rejection reason of at least 10 characters is required.");
+        return;
+    }
+
+    setBusy(elements.documentReviewSubmit, true, "Saving...");
+    try {
+        await api.post(`/api/applications/${id}/documents/${documentId}/review`,
+            { decision, remarks });
+        closeDialog("document-review-dialog");
+        await refreshAfterAction(id, "Document review saved.");
+    } catch (error) {
+        showError("document-review-alert",
+            apiErrorMessage(error, "The document review could not be saved."));
+    } finally {
+        setBusy(elements.documentReviewSubmit, false);
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* Action routing                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -1217,6 +1535,20 @@ elements.detailActions?.addEventListener("click", (event) => {
     dispatchAction(button.dataset.action, id, label);
 });
 
+elements.detailBody?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-document-action]");
+    if (!button) {
+        return;
+    }
+    const id = Number(button.dataset.id);
+    if (button.dataset.documentAction === "upload") {
+        openDocumentUpload(id, button.dataset.type);
+    } else if (button.dataset.documentAction === "review") {
+        openDocumentReview(id, Number(button.dataset.documentId),
+            button.dataset.decision, button.dataset.label);
+    }
+});
+
 /* ------------------------------------------------------------------ */
 /* Filters, paging and forms                                          */
 /* ------------------------------------------------------------------ */
@@ -1265,6 +1597,8 @@ elements.verificationForm?.addEventListener("submit", submitVerificationForm);
 elements.decisionForm?.addEventListener("submit", submitDecisionForm);
 elements.reasonForm?.addEventListener("submit", submitReasonForm);
 elements.assignForm?.addEventListener("submit", submitAssignForm);
+elements.documentUploadForm?.addEventListener("submit", submitDocumentUpload);
+elements.documentReviewForm?.addEventListener("submit", submitDocumentReview);
 
 /* ------------------------------------------------------------------ */
 /* Start-up                                                           */

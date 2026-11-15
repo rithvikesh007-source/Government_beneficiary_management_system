@@ -98,8 +98,11 @@ class DemoDataSeederTest {
         assertThat(beneficiaryRepository.count()).isEqualTo(10);
         assertThat(notificationRepository.count()).isEqualTo(14);
         assertThat(auditEventRepository.count()).isEqualTo(15);
-        assertThat(systemSettingRepository.count()).isEqualTo(10);
+        assertThat(systemSettingRepository.count()).isEqualTo(11);
         assertThat(systemSettingRepository.findById("auth.self-registration-enabled")
+                .orElseThrow().getSettingValue()).isEqualTo("true");
+        assertThat(systemSettingRepository
+                .findById("applications.eligibility-blocking-enabled")
                 .orElseThrow().getSettingValue()).isEqualTo("true");
     }
 

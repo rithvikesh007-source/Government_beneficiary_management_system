@@ -373,6 +373,9 @@ async function viewScheme(id) {
             <p>${escapeHtml(scheme.benefitDetails)}</p>
             <h3 class="mt-5">Automated conditions</h3>
             ${rulesHtml}
+            <p class="muted small">These conditions are evaluated when an application is
+                created or re-checked. The automated result is advisory only; a scheme
+                officer still records the official decision.</p>
             <h3 class="mt-5">Required documents</h3>
             ${documentsHtml}`;
         openDialog("detail-dialog");

@@ -77,6 +77,11 @@ public class ApplicationController {
         return workflowService.documents(id);
     }
 
+    @PostMapping("/{id}/eligibility-check")
+    public ApplicationDetailResponse checkEligibility(@PathVariable Long id) {
+        return workflowService.checkEligibility(id);
+    }
+
     @PostMapping(value = "/{id}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAnyRole('BENEFICIARY', 'DATA_ENTRY_OPERATOR')")
     @ResponseStatus(HttpStatus.CREATED)

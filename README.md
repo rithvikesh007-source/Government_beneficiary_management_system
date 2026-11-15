@@ -24,7 +24,8 @@ disbursement, notifications and reporting.
 | 5 | Scheme management | **Complete** |
 | 6 | Application workflow | **Complete** |
 | 7 | Document management | **Complete** |
-| 8—12 | Eligibility/review, disbursement, reports, tests, deployment | In progress |
+| 8 | Eligibility engine | **Complete** |
+| 9—12 | Disbursement, reports, tests, deployment | In progress |
 
 Detailed plan and design decisions: [`docs/00-project-plan.md`](docs/00-project-plan.md).
 Phase tracking: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
@@ -144,6 +145,7 @@ scripts\dev.cmd test -Dtest=RepositoryIntegrationTest
 scripts\dev.cmd test -Dtest=DemoDataSeederTest
 scripts\dev.cmd test -Dtest=ApplicationWorkflowTest
 scripts\dev.cmd test -Dtest=DocumentManagementTest
+scripts\dev.cmd test -Dtest=EligibilityManagementTest
 
 # Health check against a running instance
 curl.exe http://localhost:8080/api/health
@@ -243,14 +245,15 @@ SE_project/
 
 ---
 
-## Known limitations at Phase 7
+## Known limitations at Phase 8
 
 - Files are stored on the local filesystem; there is no object store or virus
   scanner in this prototype.
-- Eligibility conditions are configured and validated but not yet evaluated; the
-  advisory engine and eligibility-check endpoint arrive in Phase 8.
+- Automated eligibility is advisory. It evaluates the beneficiary's current
+  record with a flat AND of configured rules; there are no OR groups, and it
+  never records an official decision.
 - Disbursement records, notification centre and reporting dashboards are
-  delivered in Phases 9–10. The disbursement officer currently sees a read-only
+  delivered in Phases 9-10. The disbursement officer currently sees a read-only
   approved queue.
 - `database/schema.sql` is a development reset script, not a versioned migration set.
 - Scheme configuration replaces the whole rule or document set rather than
@@ -268,6 +271,7 @@ SE_project/
 | [`docs/05-scheme-management.md`](docs/05-scheme-management.md) | Scheme catalogue, configuration rules and tests |
 | [`docs/06-application-workflow.md`](docs/06-application-workflow.md) | Application lifecycle, queues, guards, endpoints and tests |
 | [`docs/07-document-management.md`](docs/07-document-management.md) | Private uploads, versioning, review decisions, downloads and tests |
+| [`docs/08-eligibility-engine.md`](docs/08-eligibility-engine.md) | Advisory rule evaluation, persisted explanations, blocking, permissions and tests |
 | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) | Phase checklist, file inventory and verification logs |
 
 ---

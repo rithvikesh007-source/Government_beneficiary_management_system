@@ -21,7 +21,7 @@ Last updated: 2026-11-15
 | 5 | Scheme management | Complete | Catalogue, status control, configurable rules and required documents |
 | 6 | Application workflow | Complete | Drafts, submission guards, role queues, claims, verification, corrections, decisions, assignment, cancellation |
 | 7 | Document management | Complete | Private storage, validation, SHA-256, versioning, authorised download, per-document review |
-| 8 | Eligibility + review | Next | |
+| 8 | Eligibility engine | Complete | Typed advisory rule evaluation, persisted explanation, blocking guard, re-check endpoint, workspace panel |
 | 9 | Benefit disbursement | Pending | |
 | 10 | Notifications + reports | Pending | |
 | 11 | Full test suite + API documentation | Pending | |
@@ -363,17 +363,75 @@ Last updated: 2026-11-15
 | Download scoping for owner, DEO, administrator and unrelated beneficiary | Pass |
 | SHA-256 mismatch returns `409 DOCUMENT_INTEGRITY_FAILED` | Pass |
 | Owner/creating-DEO-only uploads and editable-state guard | Pass |
-| Full test suite | Pass — 72 tests, 0 failures, 0 errors |
+| Full test suite | Pass — 81 tests, 0 failures, 0 errors |
+
+## Phase 8 file inventory
+
+### Backend
+
+| File | Purpose |
+|---|---|
+| `service/EligibilityRuleEvaluator.java` | Typed comparison of one configured rule with the beneficiary record, including case-insensitive text, `IN`, inclusive `BETWEEN` and missing-value handling |
+| `service/EligibilityService.java` | Evaluates the active rule set, builds the summary and advisory notice, and applies the verdict to the application |
+| `dto/eligibility/EligibilityRuleOutcome.java` | One comparison with expected value, recorded value, outcome, rule message and note |
+| `dto/eligibility/EligibilityAssessment.java` | Verdict, timestamp, rule outcomes and the persisted JSON explanation document |
+| `exception/EligibilityBlockedException.java` | Non-rollback conflict so the blocking verdict is committed |
+| `service/ApplicationWorkflowService.java` | Evaluation on create, scheme change, submit, resubmit and manual re-check; blocking guard; actor-role resolution |
+| `controller/ApplicationController.java` | `POST /api/applications/{id}/eligibility-check` |
+| `config/DemoDataSeeder.java` | Ensures `applications.eligibility-blocking-enabled` without overwriting administrator values |
+| `src/test/java/com/gsbms/config/DemoDataSeederTest.java` | Updated to 11 system settings and the blocking flag |
+| `src/test/java/com/gsbms/integration/ApplicationWorkflowTest.java` | Updated for evaluation on draft creation and blocking on a configured rule |
+
+### Frontend
+
+| File | Purpose |
+|---|---|
+| `static/js/pages/applications.js` | Eligibility panel: advisory notice, verdict badge, checked time, summary, per-condition table and re-check action |
+| `static/js/pages/schemes.js` | Advisory note under the configured conditions |
+
+### Tests and documentation
+
+| File | Purpose |
+|---|---|
+| `src/test/java/com/gsbms/integration/EligibilityManagementTest.java` | 9 integration tests for evaluation, explanation, blocking, re-checks, permissions and lifecycle guards |
+| `docs/08-eligibility-engine.md` | Evaluation rules, persistence, blocking, permissions, UI and test guide |
+
+## Verification log (Phase 8)
+
+| Check | Result |
+|---|---|
+| Draft creation evaluates every active rule and stores an explanation | Pass — `EligibilityManagementTest` |
+| Failed conditions name the configured and recorded values | Pass |
+| Blocking is enabled by default and returns `409 APPLICATION_INELIGIBLE` | Pass |
+| The blocking verdict and timeline row survive the non-rollback conflict | Pass |
+| Disabling the setting allows submission without hiding the verdict | Pass |
+| Manual re-check refreshes the verdict after the beneficiary record changes | Pass |
+| Inactive rules are ignored and a rule-free scheme is advisory eligible | Pass |
+| Every field and operator is compared with typed, case-insensitive logic | Pass |
+| Missing text detail fails the condition instead of silently passing | Pass |
+| Re-check permissions and the closed-state guard are enforced | Pass |
+| Timeline and audit rows are written for each evaluation | Pass |
+| Full test suite | Pass — 81 tests, 0 failures, 0 errors |
 
 ## Next phase
 
-Phase 8 — eligibility evaluation and advisory checks: typed rule evaluation
-against the beneficiary record, persisted result and explanation, a re-check
-endpoint with audit coverage, and eligibility presentation in the application
-workspace and scheme catalogue. Automated eligibility remains advisory, not an
-official approval.
+Phase 9 — benefit disbursement: recording instalments against approved
+applications, validating amounts against the scheme's configured benefit and
+instalment limit, tracking `PENDING`/`COMPLETED`/`PARTIAL`/`FAILED` payments,
+keeping the application status in step (`PENDING_DISBURSEMENT`,
+`PARTIALLY_DISBURSED`, `DISBURSED`, `CLOSED`), notifying the beneficiary, and
+covering the workflow with integration tests and documentation.
 
 ## Next phase (historical)
+
+Phase 8 — eligibility engine: typed advisory evaluation against the beneficiary
+record, persisted result and explanation, a role-scoped re-check endpoint,
+submission blocking with an auditable verdict, and eligibility presentation in
+the application workspace and scheme catalogue.
+
+Phase 7 — document management: validated private uploads, SHA-256 integrity,
+immutable version history, authorised downloads and per-document verifier
+decisions.
 
 Phase 6 — application workflow: draft creation, submission guards, role-scoped
 queues, verification and review transitions, history timeline and the

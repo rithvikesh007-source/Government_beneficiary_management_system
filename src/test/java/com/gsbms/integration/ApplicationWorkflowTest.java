@@ -21,11 +21,14 @@ import com.gsbms.domain.enums.EligibilityResult;
 import com.gsbms.domain.enums.Gender;
 import com.gsbms.domain.enums.NotificationType;
 import com.gsbms.domain.enums.RoleCode;
+import com.gsbms.domain.enums.RuleField;
+import com.gsbms.domain.enums.RuleOperator;
 import com.gsbms.domain.enums.SchemeStatus;
 import com.gsbms.entity.Application;
 import com.gsbms.entity.Beneficiary;
 import com.gsbms.entity.Role;
 import com.gsbms.entity.Scheme;
+import com.gsbms.entity.SchemeEligibilityRule;
 import com.gsbms.entity.SchemeRequiredDocument;
 import com.gsbms.entity.UserAccount;
 import com.gsbms.repository.ApplicationHistoryRepository;
@@ -178,7 +181,8 @@ class ApplicationWorkflowTest {
                         org.hamcrest.Matchers.startsWith("APP-")))
                 .andExpect(jsonPath("$.beneficiary.beneficiaryCode").value("BEN-2026-7001"))
                 .andExpect(jsonPath("$.scheme.schemeCode").value("SCH-2026-7001"))
-                .andExpect(jsonPath("$.eligibilityResult").value("NOT_EVALUATED"))
+                .andExpect(jsonPath("$.eligibilityResult").value("ELIGIBLE"))
+                .andExpect(jsonPath("$.eligibilityDetails.rulesEvaluated").value(0))
                 .andExpect(jsonPath("$.beneficiarySnapshot.fullName").value("Ananya Flow"))
                 .andReturn();
         long id = readId(created);
@@ -190,12 +194,14 @@ class ApplicationWorkflowTest {
 
         mockMvc.perform(get("/api/applications/" + id + "/history").session(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$.length()").value(4))
                 .andExpect(jsonPath("$[0].action").value("CREATED"))
-                .andExpect(jsonPath("$[1].action").value("SUBMITTED"))
-                .andExpect(jsonPath("$[1].fromStatus").value("DRAFT"))
-                .andExpect(jsonPath("$[1].toStatus").value("SUBMITTED"))
-                .andExpect(jsonPath("$[1].actorRole").value("BENEFICIARY"));
+                .andExpect(jsonPath("$[1].action").value("ELIGIBILITY_CHECKED"))
+                .andExpect(jsonPath("$[2].action").value("ELIGIBILITY_CHECKED"))
+                .andExpect(jsonPath("$[3].action").value("SUBMITTED"))
+                .andExpect(jsonPath("$[3].fromStatus").value("DRAFT"))
+                .andExpect(jsonPath("$[3].toStatus").value("SUBMITTED"))
+                .andExpect(jsonPath("$[3].actorRole").value("BENEFICIARY"));
 
         assertThat(auditEventRepository.findAll()).anyMatch(event ->
                 event.getAction() == AuditAction.APPLICATION_CREATED);
@@ -341,14 +347,24 @@ class ApplicationWorkflowTest {
                 .andExpect(jsonPath("$.code").value("MANDATORY_DOCUMENTS_MISSING"));
 
         // Ineligible advisory result blocks submission when the setting is on.
+        Scheme eligibilityScheme = createScheme("SCH-2026-7010",
+                "Flow Advisory Income Scheme", SchemeStatus.ACTIVE);
+        eligibilityScheme.addEligibilityRule(new SchemeEligibilityRule(
+                RuleField.ANNUAL_INCOME, RuleOperator.LTE, "100000", null,
+                "Annual household income must not exceed INR 1,00,000.", 1));
+        eligibilityScheme = schemeRepository.save(eligibilityScheme);
         Application eligibilityDraft = createApplication("APP-2026-910004", beneficiary1,
-                scheme3, ApplicationStatus.DRAFT, null, null);
-        eligibilityDraft.setEligibilityResult(EligibilityResult.INELIGIBLE);
-        applicationRepository.saveAndFlush(eligibilityDraft);
+                eligibilityScheme, ApplicationStatus.DRAFT, null, null);
         mockMvc.perform(post("/api/applications/" + eligibilityDraft.getId() + "/submit")
                         .session(citizen).with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("APPLICATION_INELIGIBLE"));
+
+        // The verdict that blocked submission is still recorded on the draft.
+        mockMvc.perform(get("/api/applications/" + eligibilityDraft.getId()).session(citizen))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.eligibilityResult").value("INELIGIBLE"));
 
         // An inactive scheme cannot be chosen for a new draft.
         mockMvc.perform(post("/api/applications").session(citizen).with(csrf())

@@ -33,6 +33,7 @@ import com.gsbms.dto.common.PageResponse;
 import com.gsbms.dto.document.DocumentDecisionRequest;
 import com.gsbms.dto.document.DocumentFile;
 import com.gsbms.dto.document.DocumentResponse;
+import com.gsbms.dto.eligibility.EligibilityAssessment;
 import com.gsbms.dto.scheme.RequiredDocumentResponse;
 import com.gsbms.entity.Application;
 import com.gsbms.entity.ApplicationHistory;
@@ -42,6 +43,7 @@ import com.gsbms.entity.Scheme;
 import com.gsbms.entity.SchemeRequiredDocument;
 import com.gsbms.entity.UserAccount;
 import com.gsbms.exception.ApiException;
+import com.gsbms.exception.EligibilityBlockedException;
 import com.gsbms.repository.ApplicationHistoryRepository;
 import com.gsbms.repository.ApplicationRepository;
 import com.gsbms.repository.BeneficiaryRepository;
@@ -109,6 +111,15 @@ public class ApplicationWorkflowService {
             ApplicationStatus.DISBURSED,
             ApplicationStatus.CLOSED);
 
+    /** Stages in which an advisory eligibility re-check still makes sense. */
+    private static final Set<ApplicationStatus> ELIGIBILITY_CHECKABLE_STATUSES = EnumSet.of(
+            ApplicationStatus.DRAFT,
+            ApplicationStatus.NEEDS_CORRECTION,
+            ApplicationStatus.SUBMITTED,
+            ApplicationStatus.UNDER_VERIFICATION,
+            ApplicationStatus.VERIFIED,
+            ApplicationStatus.UNDER_REVIEW);
+
     private final ApplicationRepository applicationRepository;
     private final ApplicationHistoryRepository historyRepository;
     private final BeneficiaryRepository beneficiaryRepository;
@@ -118,6 +129,7 @@ public class ApplicationWorkflowService {
     private final DocumentStorageService documentStorageService;
     private final SystemSettingRepository systemSettingRepository;
     private final ApplicationCodeAllocator applicationCodeAllocator;
+    private final EligibilityService eligibilityService;
     private final AuditService auditService;
     private final NotificationService notificationService;
     private final ObjectMapper objectMapper;
@@ -131,6 +143,7 @@ public class ApplicationWorkflowService {
                                       DocumentStorageService documentStorageService,
                                       SystemSettingRepository systemSettingRepository,
                                       ApplicationCodeAllocator applicationCodeAllocator,
+                                      EligibilityService eligibilityService,
                                       AuditService auditService,
                                       NotificationService notificationService,
                                       ObjectMapper objectMapper) {
@@ -143,6 +156,7 @@ public class ApplicationWorkflowService {
         this.documentStorageService = documentStorageService;
         this.systemSettingRepository = systemSettingRepository;
         this.applicationCodeAllocator = applicationCodeAllocator;
+        this.eligibilityService = eligibilityService;
         this.auditService = auditService;
         this.notificationService = notificationService;
         this.objectMapper = objectMapper;
@@ -229,6 +243,7 @@ public class ApplicationWorkflowService {
                 "Application created.", current, actorRole);
         auditService.recordCurrent(AuditAction.APPLICATION_CREATED, "Application",
                 application.getId(), null, application.getApplicationNo() + ":DRAFT");
+        recordEligibility(application, current, actorRole, "draft created");
         return toDetail(application);
     }
 
@@ -260,10 +275,31 @@ public class ApplicationWorkflowService {
                 current, actorRole);
         auditService.recordCurrent(AuditAction.APPLICATION_UPDATED, "Application", id,
                 previousScheme, scheme.getSchemeCode());
+        recordEligibility(application, current, actorRole, "scheme changed");
         return toDetail(application);
     }
 
+    /**
+     * Applicant or staff triggers the advisory eligibility check again. The
+     * refreshed verdict, its explanation, a timeline row and an audit row are
+     * written so the reason for a changed verdict is always traceable.
+     */
     @Transactional
+    public ApplicationDetailResponse checkEligibility(Long id) {
+        AppUserDetails current = CurrentUser.require();
+        Application application = findApplication(id);
+        ensureCanRead(application, current);
+        if (!ELIGIBILITY_CHECKABLE_STATUSES.contains(application.getStatus())) {
+            throw ApiException.conflict("ELIGIBILITY_CHECK_CLOSED",
+                    "Eligibility can only be re-checked before a decision is made. "
+                            + "This application is " + application.getStatus().name() + ".");
+        }
+        RoleCode actorRole = eligibilityActorRole(application, current);
+        recordEligibility(application, current, actorRole, "manual re-check");
+        return toDetail(application);
+    }
+
+    @Transactional(noRollbackFor = EligibilityBlockedException.class)
     public ApplicationDetailResponse submit(Long id) {
         AppUserDetails current = CurrentUser.require();
         Application application = findApplication(id);
@@ -279,11 +315,11 @@ public class ApplicationWorkflowService {
             throw ApiException.conflict("SCHEME_NOT_ACCEPTING",
                     "The selected scheme is not accepting applications at this time.");
         }
-        if (application.getEligibilityResult() == EligibilityResult.INELIGIBLE
+        EligibilityAssessment eligibility = recordEligibility(application, current,
+                actorRoleForOwner(application, current), "submission");
+        if (eligibility.result() == EligibilityResult.INELIGIBLE
                 && eligibilityBlockingEnabled()) {
-            throw ApiException.conflict("APPLICATION_INELIGIBLE",
-                    "The advisory eligibility check does not meet this scheme's configured "
-                            + "conditions. Contact the board if you believe this is incorrect.");
+            throw new EligibilityBlockedException(blockingMessage(eligibility));
         }
         ensureMandatoryDocumentsPresent(application);
 
@@ -328,7 +364,7 @@ public class ApplicationWorkflowService {
         return toDetail(application);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = EligibilityBlockedException.class)
     public ApplicationDetailResponse resubmit(Long id) {
         AppUserDetails current = CurrentUser.require();
         Application application = findApplication(id);
@@ -342,6 +378,13 @@ public class ApplicationWorkflowService {
                 || !scheme.acceptsApplications(LocalDate.now(ZoneOffset.UTC))) {
             throw ApiException.conflict("SCHEME_NOT_ACCEPTING",
                     "The selected scheme is not accepting applications at this time.");
+        }
+
+        EligibilityAssessment eligibility = recordEligibility(application, current,
+                actorRoleForOwner(application, current), "resubmission");
+        if (eligibility.result() == EligibilityResult.INELIGIBLE
+                && eligibilityBlockingEnabled()) {
+            throw new EligibilityBlockedException(blockingMessage(eligibility));
         }
 
         application.setBeneficiarySnapshot(writeSnapshot(application.getBeneficiary()));
@@ -1015,6 +1058,58 @@ public class ApplicationWorkflowService {
         return systemSettingRepository.findById(ELIGIBILITY_BLOCKING_SETTING)
                 .map(setting -> Boolean.parseBoolean(setting.getSettingValue()))
                 .orElse(true);
+    }
+
+    /**
+     * Recomputes the advisory check, stores the verdict and its explanation,
+     * and appends both the timeline row and the audit row.
+     */
+    private EligibilityAssessment recordEligibility(Application application,
+                                                    AppUserDetails actor,
+                                                    RoleCode actorRole, String trigger) {
+        EligibilityAssessment assessment = eligibilityService.apply(application);
+        applicationRepository.saveAndFlush(application);
+        recordHistory(application, application.getStatus(), application.getStatus(),
+                ApplicationAction.ELIGIBILITY_CHECKED,
+                "Advisory eligibility check (" + trigger + "): " + assessment.summary(),
+                actor, actorRole);
+        auditService.recordCurrent(AuditAction.ELIGIBILITY_CHECKED, "Application",
+                application.getId(), null,
+                application.getApplicationNo() + ":" + assessment.result().name());
+        return assessment;
+    }
+
+    private RoleCode eligibilityActorRole(Application application, AppUserDetails current) {
+        if (current.hasRole(RoleCode.ADMINISTRATOR)) {
+            return RoleCode.ADMINISTRATOR;
+        }
+        if (current.hasRole(RoleCode.VERIFIER)) {
+            return RoleCode.VERIFIER;
+        }
+        if (current.hasRole(RoleCode.SCHEME_OFFICER)) {
+            return RoleCode.SCHEME_OFFICER;
+        }
+        if (isBeneficiaryOwner(application, current)) {
+            return RoleCode.BENEFICIARY;
+        }
+        if (current.hasRole(RoleCode.DATA_ENTRY_OPERATOR)
+                && historyRepository.existsByApplicationIdAndActionAndActor(
+                        application.getId(), ApplicationAction.CREATED, current.getId())) {
+            return RoleCode.DATA_ENTRY_OPERATOR;
+        }
+        throw forbidden("Your role cannot run the advisory eligibility check.");
+    }
+
+    private static String blockingMessage(EligibilityAssessment assessment) {
+        String failures = assessment.rules().stream()
+                .filter(rule -> !rule.passed())
+                .map(rule -> rule.failureMessage())
+                .limit(3)
+                .reduce((left, right) -> left + " " + right)
+                .orElse("");
+        return "The advisory eligibility check does not meet this scheme's configured "
+                + "conditions. " + failures
+                + " Contact the board if you believe this is incorrect.";
     }
 
     private UserAccount findAssignableStaff(Long userId, RoleCode requiredRole) {

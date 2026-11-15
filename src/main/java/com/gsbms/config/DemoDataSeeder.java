@@ -709,6 +709,8 @@ public class DemoDataSeeder implements ApplicationRunner {
                 "Automated eligibility results are advisory only and are not an official decision.",
                 SettingValueType.STRING,
                 "Notice shown wherever an automated eligibility result is displayed.");
+        setting("applications.eligibility-blocking-enabled", "true", SettingValueType.BOOLEAN,
+                "Whether an advisory INELIGIBLE result blocks submission.");
         setting("session.idle.timeout.minutes", "30", SettingValueType.INT,
                 "Idle session timeout in minutes.");
         setting("notifications.poll.interval.seconds", "30", SettingValueType.INT,

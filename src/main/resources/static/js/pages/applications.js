@@ -163,6 +163,36 @@ const eligibilityTones = {
     NOT_EVALUATED: "neutral"
 };
 
+const eligibilityFieldLabels = {
+    AGE: "Age",
+    GENDER: "Gender",
+    ANNUAL_INCOME: "Annual household income",
+    CATEGORY: "Social category",
+    STATE: "State",
+    DISTRICT: "District",
+    OCCUPATION: "Occupation"
+};
+
+const ruleOperatorLabels = {
+    EQ: "equals",
+    NEQ: "does not equal",
+    GT: "greater than",
+    GTE: "at least",
+    LT: "less than",
+    LTE: "at most",
+    IN: "one of",
+    BETWEEN: "between"
+};
+
+const ELIGIBILITY_CHECKABLE_STATUSES = new Set([
+    "DRAFT",
+    "NEEDS_CORRECTION",
+    "SUBMITTED",
+    "UNDER_VERIFICATION",
+    "VERIFIED",
+    "UNDER_REVIEW"
+]);
+
 const documentStatusLabels = {
     PENDING: "Pending review",
     VERIFIED: "Verified",
@@ -636,6 +666,8 @@ function renderDetail(detail) {
                 </div>`).join("")}
         </dl>
 
+        ${renderEligibility(detail)}
+
         ${snapshotRows.length === 0 ? "" : `
             <h3 class="mt-5">Record captured at submission</h3>
             <p class="muted small">
@@ -658,6 +690,84 @@ function renderDetail(detail) {
         ${historyHtml}`;
 
     renderDetailActions(detail);
+}
+
+function renderEligibility(detail) {
+    const details = detail.eligibilityDetails ?? {};
+    const rules = Array.isArray(details.rules) ? details.rules : [];
+    const createdByMe = (detail.history ?? []).some((entry) =>
+        entry.action === "CREATED" && entry.actorId === state.me?.id);
+    const canCheck = ELIGIBILITY_CHECKABLE_STATUSES.has(detail.status)
+        && (isAdmin() || isVerifier() || isOfficer() || isBeneficiary()
+            || (isDeo() && createdByMe));
+    const notice = details.advisoryNotice
+        ?? "Automated eligibility results are advisory only and are not an official decision.";
+
+    const header = `
+        <div class="row row--between">
+            <h3 class="mt-5">Eligibility check</h3>
+            ${canCheck ? `<button class="btn btn--secondary btn--sm" type="button"
+                data-eligibility-action="check" data-id="${detail.id}">Re-run check</button>` : ""}
+        </div>
+        <p class="muted small">${escapeHtml(notice)}</p>`;
+
+    if (!details.checkedAt) {
+        return `${header}
+            <p class="muted small">This application has not been evaluated against the
+                scheme's configured conditions yet.</p>`;
+    }
+
+    const ruleRows = rules.length === 0
+        ? '<p class="muted small">This scheme has no configured eligibility conditions.</p>'
+        : `<div class="table-wrap">
+               <table class="data-table">
+                   <caption class="visually-hidden">Eligibility conditions</caption>
+                   <thead>
+                   <tr>
+                       <th scope="col">Condition</th>
+                       <th scope="col">Configured</th>
+                       <th scope="col">Recorded</th>
+                       <th scope="col">Outcome</th>
+                   </tr>
+                   </thead>
+                   <tbody>
+                   ${rules.map((rule) => `
+                       <tr>
+                           <td>
+                               <div class="table-primary">${escapeHtml(
+                                   rule.fieldLabel ?? eligibilityFieldLabels[rule.field]
+                                       ?? rule.field)}</div>
+                               <div class="table-secondary">${escapeHtml(rule.failureMessage ?? "")}</div>
+                           </td>
+                           <td>${escapeHtml(ruleOperatorLabels[rule.operator] ?? rule.operator)}
+                               ${escapeHtml(rule.expected ?? "")}</td>
+                           <td>${escapeHtml(rule.actual ?? "Not recorded")}</td>
+                           <td>${rule.passed
+                               ? badge("Met", "success") : badge("Not met", "danger")}
+                               ${rule.note
+                                   ? `<div class="table-secondary">${escapeHtml(rule.note)}</div>` : ""}
+                           </td>
+                       </tr>`).join("")}
+                   </tbody>
+               </table>
+           </div>`;
+
+    return `${header}
+        <dl class="detail-list">
+            <div class="detail-row">
+                <dt>Result</dt>
+                <dd>${eligibilityBadge(detail.eligibilityResult)}</dd>
+            </div>
+            <div class="detail-row">
+                <dt>Checked</dt>
+                <dd>${details.checkedAt ? formatDateTime(details.checkedAt) : "-"}</dd>
+            </div>
+            <div class="detail-row">
+                <dt>Summary</dt>
+                <dd>${escapeHtml(details.summary ?? "")}</dd>
+            </div>
+        </dl>
+        ${ruleRows}`;
 }
 
 function renderDocuments(detail) {
@@ -880,6 +990,24 @@ async function refreshAfterAction(id, message) {
     await loadApplications();
     if (state.detailId === id && elements.detailDialog?.open) {
         await openDetail(id);
+    }
+}
+
+async function runEligibilityCheck(id, button) {
+    setBusy(button, true, "Checking...");
+    try {
+        const detail = await api.post(`/api/applications/${id}/eligibility-check`);
+        state.detail = detail;
+        await loadApplications();
+        renderDetail(detail);
+        const verdict = eligibilityLabels[detail.eligibilityResult]
+            ?? detail.eligibilityResult;
+        toast(`Eligibility check complete: ${verdict}.`, "success");
+    } catch (error) {
+        toast(apiErrorMessage(error, "The eligibility check could not be completed."),
+            "danger");
+    } finally {
+        setBusy(button, false);
     }
 }
 
@@ -1536,6 +1664,13 @@ elements.detailActions?.addEventListener("click", (event) => {
 });
 
 elements.detailBody?.addEventListener("click", (event) => {
+    const eligibilityButton = event.target.closest("button[data-eligibility-action]");
+    if (eligibilityButton) {
+        if (eligibilityButton.dataset.eligibilityAction === "check") {
+            runEligibilityCheck(Number(eligibilityButton.dataset.id), eligibilityButton);
+        }
+        return;
+    }
     const button = event.target.closest("button[data-document-action]");
     if (!button) {
         return;

@@ -7,6 +7,7 @@ import com.gsbms.dto.application.ApplicationHistoryResponse;
 import com.gsbms.dto.application.ApplicationSummaryResponse;
 import com.gsbms.dto.application.AssignStaffRequest;
 import com.gsbms.dto.application.CancelApplicationRequest;
+import com.gsbms.dto.application.CloseApplicationRequest;
 import com.gsbms.dto.application.CreateApplicationRequest;
 import com.gsbms.dto.application.DecisionRequest;
 import com.gsbms.dto.application.UpdateApplicationRequest;
@@ -156,6 +157,14 @@ public class ApplicationController {
             @PathVariable Long id,
             @Valid @RequestBody CancelApplicationRequest request) {
         return workflowService.cancel(id, request);
+    }
+
+    @PostMapping("/{id}/close")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    public ApplicationDetailResponse close(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) CloseApplicationRequest request) {
+        return workflowService.close(id, request);
     }
 
     @PostMapping("/{id}/claim-verification")

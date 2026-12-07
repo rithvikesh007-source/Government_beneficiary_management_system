@@ -28,7 +28,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
@@ -71,6 +70,7 @@ public class BeneficiaryService {
     private final BeneficiaryCodeAllocator beneficiaryCodeAllocator;
     private final AuditService auditService;
     private final NotificationService notificationService;
+    private final BusinessDate businessDate;
 
     public BeneficiaryService(BeneficiaryRepository beneficiaryRepository,
                               ApplicationRepository applicationRepository,
@@ -78,7 +78,8 @@ public class BeneficiaryService {
                               RoleRepository roleRepository,
                               BeneficiaryCodeAllocator beneficiaryCodeAllocator,
                               AuditService auditService,
-                              NotificationService notificationService) {
+                              NotificationService notificationService,
+                              BusinessDate businessDate) {
         this.beneficiaryRepository = beneficiaryRepository;
         this.applicationRepository = applicationRepository;
         this.userAccountRepository = userAccountRepository;
@@ -86,6 +87,7 @@ public class BeneficiaryService {
         this.beneficiaryCodeAllocator = beneficiaryCodeAllocator;
         this.auditService = auditService;
         this.notificationService = notificationService;
+        this.businessDate = businessDate;
     }
 
     @Transactional(readOnly = true)
@@ -317,8 +319,8 @@ public class BeneficiaryService {
         beneficiary.setOccupation(blankToNull(occupation));
     }
 
-    private static void validateAge(LocalDate dateOfBirth) {
-        int age = Period.between(dateOfBirth, LocalDate.now(ZoneOffset.UTC)).getYears();
+    private void validateAge(LocalDate dateOfBirth) {
+        int age = Period.between(dateOfBirth, businessDate.today()).getYears();
         if (age < 0 || age > 120) {
             throw ApiException.badRequest("INVALID_DATE_OF_BIRTH",
                     "Date of birth must correspond to an age between 0 and 120 years.");
@@ -338,7 +340,7 @@ public class BeneficiaryService {
                 beneficiary.getBeneficiaryCode(),
                 beneficiary.getFullName(),
                 beneficiary.getDateOfBirth(),
-                beneficiary.getAge(LocalDate.now(ZoneOffset.UTC)),
+                beneficiary.getAge(businessDate.today()),
                 beneficiary.getGender(),
                 beneficiary.getPhone(),
                 beneficiary.getDistrict(),
@@ -359,7 +361,7 @@ public class BeneficiaryService {
                 beneficiary.getBeneficiaryCode(),
                 beneficiary.getFullName(),
                 beneficiary.getDateOfBirth(),
-                beneficiary.getAge(LocalDate.now(ZoneOffset.UTC)),
+                beneficiary.getAge(businessDate.today()),
                 beneficiary.getGender(),
                 beneficiary.getPhone(),
                 beneficiary.getEmail(),

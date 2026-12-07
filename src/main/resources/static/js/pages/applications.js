@@ -114,7 +114,23 @@ const elements = {
     documentReviewSubtitle: document.getElementById("document-review-subtitle"),
     documentReviewDecision: document.getElementById("document-review-decision"),
     documentReviewRemarks: document.getElementById("document-review-remarks"),
-    documentReviewSubmit: document.getElementById("document-review-submit")
+    documentReviewSubmit: document.getElementById("document-review-submit"),
+
+    disbursementForm: document.getElementById("disbursement-form"),
+    disbursementAlert: document.getElementById("disbursement-alert"),
+    disbursementApplicationId: document.getElementById("disbursement-application-id"),
+    disbursementBenefitId: document.getElementById("disbursement-benefit-id"),
+    disbursementMode: document.getElementById("disbursement-mode"),
+    disbursementTitle: document.getElementById("disbursement-dialog-title"),
+    disbursementSubtitle: document.getElementById("disbursement-dialog-subtitle"),
+    disbursementType: document.getElementById("disbursement-type"),
+    disbursementStatus: document.getElementById("disbursement-status"),
+    disbursementAmount: document.getElementById("disbursement-amount"),
+    disbursementAmountHint: document.getElementById("disbursement-amount-hint"),
+    disbursementDate: document.getElementById("disbursement-date"),
+    disbursementReference: document.getElementById("disbursement-reference"),
+    disbursementRemarks: document.getElementById("disbursement-remarks"),
+    disbursementSubmit: document.getElementById("disbursement-submit")
 };
 
 const statusLabels = {
@@ -207,6 +223,27 @@ const documentStatusTones = {
     SUPERSEDED: "neutral"
 };
 
+const paymentStatusLabels = {
+    PENDING: "Pending",
+    PARTIAL: "Partial",
+    COMPLETED: "Completed",
+    FAILED: "Failed"
+};
+
+const paymentStatusTones = {
+    PENDING: "warning",
+    PARTIAL: "info",
+    COMPLETED: "success",
+    FAILED: "danger"
+};
+
+const benefitTypeLabels = {
+    CASH: "Cash",
+    KIT: "Kit",
+    SERVICE: "Service",
+    SCHOLARSHIP: "Scholarship"
+};
+
 const actionLabels = {
     CREATED: "Created",
     UPDATED: "Updated",
@@ -231,6 +268,9 @@ const actionLabels = {
 };
 
 const TERMINAL_STATUSES = new Set(["REJECTED", "CLOSED", "WITHDRAWN", "CANCELLED"]);
+
+/** Snapshot of the instalment being corrected, used to send only real changes. */
+let disbursementOriginal = null;
 
 /* ------------------------------------------------------------------ */
 /* Small helpers                                                      */
@@ -258,6 +298,10 @@ function isOfficer() {
 
 function isAdmin() {
     return has("ADMINISTRATOR");
+}
+
+function isDisbursementOfficer() {
+    return has("DISBURSEMENT_OFFICER");
 }
 
 function openDialog(id) {
@@ -345,6 +389,11 @@ function eligibilityBadge(result) {
 function documentBadge(status) {
     return badge(documentStatusLabels[status] ?? status,
         documentStatusTones[status] ?? "neutral");
+}
+
+function paymentBadge(status) {
+    return badge(paymentStatusLabels[status] ?? status,
+        paymentStatusTones[status] ?? "neutral");
 }
 
 function formatBytes(value) {
@@ -686,6 +735,8 @@ function renderDetail(detail) {
         <h3 class="mt-5">Documents</h3>
         ${renderDocuments(detail)}
 
+        ${renderDisbursement(detail)}
+
         <h3 class="mt-5">Timeline</h3>
         ${historyHtml}`;
 
@@ -918,6 +969,103 @@ function renderDocuments(detail) {
     return `${requiredHtml}${historyHtml}`;
 }
 
+function renderDisbursement(detail) {
+    const summary = detail.disbursement;
+    if (!summary) {
+        return "";
+    }
+    const records = summary.records ?? [];
+    const canRecord = isDisbursementOfficer() && summary.canRecord;
+    const canUpdate = isDisbursementOfficer() && detail.status !== "CLOSED";
+
+    const summaryCards = [
+        ["Entitlement", summary.entitlementConfigured
+            ? formatAmount(summary.entitlementAmount) : "Not configured"],
+        ["Completed", formatAmount(summary.completedAmount ?? 0)],
+        ["Partial", formatAmount(summary.partialAmount ?? 0)],
+        ["Pending", formatAmount(summary.pendingAmount ?? 0)],
+        ["Scheduled", formatAmount(summary.scheduledAmount ?? 0)],
+        ["Remaining", summary.remainingAmount === null
+            || summary.remainingAmount === undefined
+            ? "—" : formatAmount(summary.remainingAmount)],
+        ["Instalments", summary.allowsInstallments
+            ? `${summary.installmentCount ?? 0} of ${summary.maxInstallments}`
+            : "Single payment"],
+        ["Payment state", summary.fullyDisbursed
+            ? badge("Fully disbursed", "success")
+            : badge("Not fully paid", "warning")]
+    ];
+
+    const recordRows = records.length === 0
+        ? `<p class="muted small">No disbursement has been recorded yet.</p>`
+        : `<div class="table-wrap">
+               <table class="data-table">
+                   <caption class="visually-hidden">Disbursement instalments</caption>
+                   <thead>
+                   <tr>
+                       <th scope="col">Instalment</th>
+                       <th scope="col">Benefit</th>
+                       <th scope="col">Amount</th>
+                       <th scope="col">Date</th>
+                       <th scope="col">Payment status</th>
+                       <th scope="col">Reference</th>
+                       <th scope="col">Recorded by</th>
+                       <th scope="col"><span class="visually-hidden">Actions</span></th>
+                   </tr>
+                   </thead>
+                   <tbody>
+                   ${records.map((record) => `
+                       <tr>
+                           <td>
+                               <div class="table-primary">#${record.installmentNo}</div>
+                               <div class="table-secondary">${escapeHtml(
+                                   paymentStatusLabels[record.paymentStatus] ?? record.paymentStatus)}</div>
+                           </td>
+                           <td>${escapeHtml(benefitTypeLabels[record.benefitType]
+                               ?? record.benefitType)}</td>
+                           <td>${formatAmount(record.amount)}</td>
+                           <td>${formatDate(record.disbursementDate)}</td>
+                           <td>${paymentBadge(record.paymentStatus)}
+                               ${record.remarks
+                                   ? `<div class="table-secondary">${escapeHtml(record.remarks)}</div>`
+                                   : ""}</td>
+                           <td>${escapeHtml(record.paymentReference ?? "—")}</td>
+                           <td>${escapeHtml(record.recordedByName ?? "—")}
+                               <div class="table-secondary">${formatDateTime(record.recordedAt)}</div></td>
+                           <td><div class="table-actions">
+                               ${canUpdate ? `<button class="btn btn--secondary btn--sm" type="button"
+                                   data-disbursement-action="update" data-id="${detail.id}"
+                                   data-benefit-id="${record.id}">Update</button>` : ""}
+                           </div></td>
+                       </tr>`).join("")}
+                   </tbody>
+               </table>
+           </div>`;
+
+    return `
+        <div class="row row--between">
+            <h3 class="mt-5">Benefit disbursement</h3>
+            ${canRecord ? `<button class="btn btn--primary btn--sm" type="button"
+                data-disbursement-action="record" data-id="${detail.id}">
+                Record instalment #${summary.nextInstallmentNo}</button>` : ""}
+        </div>
+        <p class="muted small">${escapeHtml(summary.advisoryNote ?? "")}</p>
+        ${summary.entitlementConfigured ? "" : `
+            <div class="alert alert--warning" role="status">
+                <p><strong>Entitlement not configured.</strong>
+                    A scheme manager must set the fixed benefit amount before any
+                    disbursement can be recorded for this scheme.</p>
+            </div>`}
+        <div class="grid grid--4 mt-4">
+            ${summaryCards.map(([label, value]) => `
+                <div class="card">
+                    <p class="stat-card__label">${escapeHtml(label)}</p>
+                    <p class="stat-card__value stat-card__value--small">${value}</p>
+                </div>`).join("")}
+        </div>
+        ${recordRows}`;
+}
+
 function renderDetailActions(detail) {
     if (!elements.detailActions) {
         return;
@@ -972,6 +1120,10 @@ function renderDetailActions(detail) {
         add("decide", "Record decision", "primary");
     }
 
+    if (isDisbursementOfficer() && detail.disbursement?.canRecord) {
+        add("record-disbursement", "Record disbursement", "primary");
+    }
+
     if (isAdmin() && (status === "SUBMITTED" || status === "UNDER_VERIFICATION")) {
         add("assign-verifier", "Assign verifier");
     }
@@ -980,6 +1132,10 @@ function renderDetailActions(detail) {
     }
     if (isAdmin() && !TERMINAL_STATUSES.has(status)) {
         add("cancel", "Cancel application", "danger");
+    }
+    if (isAdmin() && status !== "CLOSED"
+            && (status === "DISBURSED" || TERMINAL_STATUSES.has(status))) {
+        add("close", "Close application");
     }
 
     elements.detailActions.innerHTML = actions.join("");
@@ -1266,6 +1422,38 @@ function openCancel(id, applicationNo) {
     openDialog("reason-dialog");
 }
 
+function openClose(id, applicationNo) {
+    if (elements.reasonId) {
+        elements.reasonId.value = String(id);
+    }
+    if (elements.reasonMode) {
+        elements.reasonMode.value = "close";
+    }
+    if (elements.reasonTitle) {
+        elements.reasonTitle.textContent = "Close application";
+    }
+    if (elements.reasonDescription) {
+        elements.reasonDescription.textContent =
+            `Close ${applicationNo}? Closure is final. Only fully disbursed or already `
+            + `terminal applications may be closed.`;
+    }
+    if (elements.reasonLabel) {
+        elements.reasonLabel.textContent = "Closure reason (optional)";
+    }
+    if (elements.reasonHint) {
+        elements.reasonHint.textContent =
+            "The reason, the closing administrator and the timestamp are recorded.";
+    }
+    if (elements.reasonSubmit) {
+        elements.reasonSubmit.textContent = "Close application";
+    }
+    if (elements.reasonText) {
+        elements.reasonText.value = "";
+    }
+    hideError("reason-alert");
+    openDialog("reason-dialog");
+}
+
 async function submitReasonForm(event) {
     event.preventDefault();
     const id = Number(elements.reasonId?.value);
@@ -1285,6 +1473,10 @@ async function submitReasonForm(event) {
             await api.post(`/api/applications/${id}/cancel`, payload);
             closeDialog("reason-dialog");
             await refreshAfterAction(id, "Application cancelled.");
+        } else if (mode === "close") {
+            await api.post(`/api/applications/${id}/close`, payload);
+            closeDialog("reason-dialog");
+            await refreshAfterAction(id, "Application closed.");
         } else {
             await api.post(`/api/applications/${id}/withdraw`, payload);
             closeDialog("reason-dialog");
@@ -1596,6 +1788,227 @@ async function submitDocumentReview(event) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Disbursements                                                      */
+/* ------------------------------------------------------------------ */
+
+function todayIso() {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 10);
+}
+
+function disbursementHint(summary) {
+    if (!summary?.entitlementConfigured) {
+        return "No fixed entitlement is configured for this scheme.";
+    }
+    return `Entitlement ${formatAmount(summary.entitlementAmount)} · `
+        + `scheduled ${formatAmount(summary.scheduledAmount)} · `
+        + `remaining ${formatAmount(summary.remainingSchedulableAmount)}.`;
+}
+
+function openDisbursementRecord(detail) {
+    const summary = detail?.disbursement;
+    if (!summary || !summary.canRecord) {
+        toast("This application cannot accept another disbursement record.", "danger");
+        return;
+    }
+    disbursementOriginal = null;
+    const applicationId = Number(detail.id);
+    if (elements.disbursementApplicationId) {
+        elements.disbursementApplicationId.value = String(applicationId);
+    }
+    if (elements.disbursementBenefitId) {
+        elements.disbursementBenefitId.value = "";
+    }
+    if (elements.disbursementMode) {
+        elements.disbursementMode.value = "record";
+    }
+    if (elements.disbursementTitle) {
+        elements.disbursementTitle.textContent =
+            `Record instalment #${summary.nextInstallmentNo}`;
+    }
+    if (elements.disbursementSubtitle) {
+        elements.disbursementSubtitle.textContent =
+            `${detail.applicationNo} · ${detail.scheme?.name ?? ""}`;
+    }
+    if (elements.disbursementType) {
+        elements.disbursementType.value = detail.scheme?.benefitType ?? "CASH";
+    }
+    if (elements.disbursementStatus) {
+        elements.disbursementStatus.value = "COMPLETED";
+    }
+    if (elements.disbursementAmount) {
+        const suggested = summary.remainingSchedulableAmount;
+        elements.disbursementAmount.value = suggested === null || suggested === undefined
+            ? "" : Number(suggested).toFixed(2);
+    }
+    if (elements.disbursementAmountHint) {
+        elements.disbursementAmountHint.textContent = disbursementHint(summary);
+    }
+    if (elements.disbursementDate) {
+        elements.disbursementDate.value = todayIso();
+    }
+    if (elements.disbursementReference) {
+        elements.disbursementReference.value = "";
+    }
+    if (elements.disbursementRemarks) {
+        elements.disbursementRemarks.value = "";
+    }
+    if (elements.disbursementSubmit) {
+        elements.disbursementSubmit.textContent = "Record disbursement";
+    }
+    hideError("disbursement-alert");
+    openDialog("disbursement-dialog");
+}
+
+function openDisbursementUpdate(detail, benefitId) {
+    const summary = detail?.disbursement;
+    const record = (summary?.records ?? [])
+        .find((item) => Number(item.id) === Number(benefitId));
+    if (!record) {
+        toast("The disbursement record could not be found. Reload the application.", "danger");
+        return;
+    }
+    disbursementOriginal = {
+        benefitType: record.benefitType ?? "CASH",
+        amount: Number(record.amount ?? 0).toFixed(2),
+        disbursementDate: record.disbursementDate ?? "",
+        paymentStatus: record.paymentStatus ?? "PENDING",
+        paymentReference: record.paymentReference ?? "",
+        remarks: record.remarks ?? ""
+    };
+    if (elements.disbursementApplicationId) {
+        elements.disbursementApplicationId.value = String(detail.id);
+    }
+    if (elements.disbursementBenefitId) {
+        elements.disbursementBenefitId.value = String(record.id);
+    }
+    if (elements.disbursementMode) {
+        elements.disbursementMode.value = "update";
+    }
+    if (elements.disbursementTitle) {
+        elements.disbursementTitle.textContent = `Update instalment #${record.installmentNo}`;
+    }
+    if (elements.disbursementSubtitle) {
+        elements.disbursementSubtitle.textContent =
+            `${detail.applicationNo} · ${detail.scheme?.name ?? ""}`;
+    }
+    if (elements.disbursementType) {
+        elements.disbursementType.value = record.benefitType ?? "CASH";
+    }
+    if (elements.disbursementStatus) {
+        elements.disbursementStatus.value = record.paymentStatus ?? "PENDING";
+    }
+    if (elements.disbursementAmount) {
+        elements.disbursementAmount.value = Number(record.amount ?? 0).toFixed(2);
+    }
+    if (elements.disbursementAmountHint) {
+        elements.disbursementAmountHint.textContent = disbursementHint(summary);
+    }
+    if (elements.disbursementDate) {
+        elements.disbursementDate.value = record.disbursementDate ?? todayIso();
+    }
+    if (elements.disbursementReference) {
+        elements.disbursementReference.value = record.paymentReference ?? "";
+    }
+    if (elements.disbursementRemarks) {
+        elements.disbursementRemarks.value = record.remarks ?? "";
+    }
+    if (elements.disbursementSubmit) {
+        elements.disbursementSubmit.textContent = "Save changes";
+    }
+    hideError("disbursement-alert");
+    openDialog("disbursement-dialog");
+}
+
+async function submitDisbursementForm(event) {
+    event.preventDefault();
+    const mode = elements.disbursementMode?.value ?? "record";
+    const applicationId = Number(elements.disbursementApplicationId?.value);
+    const benefitId = Number(elements.disbursementBenefitId?.value);
+    const benefitType = elements.disbursementType?.value;
+    const paymentStatus = elements.disbursementStatus?.value;
+    const amount = Number(elements.disbursementAmount?.value);
+    const disbursementDate = elements.disbursementDate?.value;
+    const paymentReference = elements.disbursementReference?.value.trim() ?? "";
+    const remarks = elements.disbursementRemarks?.value.trim() ?? "";
+
+    if (!benefitType || !paymentStatus || !disbursementDate) {
+        showError("disbursement-alert", "Benefit type, payment status and date are required.");
+        return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+        showError("disbursement-alert", "Enter a disbursement amount greater than zero.");
+        return;
+    }
+    if ((paymentStatus === "COMPLETED" || paymentStatus === "PARTIAL")
+            && disbursementDate > todayIso()) {
+        showError("disbursement-alert",
+            "A completed or partial payment cannot have a future disbursement date.");
+        return;
+    }
+
+    const payload = {
+        benefitType,
+        amount,
+        disbursementDate,
+        paymentStatus,
+        paymentReference,
+        remarks
+    };
+
+    let requestBody = payload;
+    if (mode === "update") {
+        const original = disbursementOriginal;
+        if (!original) {
+            showError("disbursement-alert",
+                "Reload the application before correcting this instalment.");
+            return;
+        }
+        requestBody = {};
+        if (benefitType !== original.benefitType) {
+            requestBody.benefitType = benefitType;
+        }
+        if (Math.abs(amount - Number(original.amount)) > 0.0001) {
+            requestBody.amount = amount;
+        }
+        if (disbursementDate !== original.disbursementDate) {
+            requestBody.disbursementDate = disbursementDate;
+        }
+        if (paymentStatus !== original.paymentStatus) {
+            requestBody.paymentStatus = paymentStatus;
+        }
+        if (paymentReference !== original.paymentReference) {
+            requestBody.paymentReference = paymentReference;
+        }
+        if (remarks !== original.remarks) {
+            requestBody.remarks = remarks;
+        }
+        if (Object.keys(requestBody).length === 0) {
+            showError("disbursement-alert", "Change at least one value before saving.");
+            return;
+        }
+    }
+
+    setBusy(elements.disbursementSubmit, true, "Saving…");
+    try {
+        if (mode === "update") {
+            await api.patch(`/api/benefits/${benefitId}`, requestBody);
+        } else {
+            await api.post(`/api/applications/${applicationId}/benefits`, requestBody);
+        }
+        closeDialog("disbursement-dialog");
+        await refreshAfterAction(applicationId,
+            mode === "update" ? "Disbursement updated." : "Disbursement recorded.");
+    } catch (error) {
+        showError("disbursement-alert",
+            apiErrorMessage(error, "The disbursement could not be saved."));
+    } finally {
+        setBusy(elements.disbursementSubmit, false);
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* Action routing                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -1626,6 +2039,16 @@ async function dispatchAction(action, id, label) {
             break;
         case "decide":
             openDecision(id, label);
+            break;
+        case "record-disbursement":
+            if (state.detail && state.detail.id === id) {
+                openDisbursementRecord(state.detail);
+            } else {
+                await openDetail(id);
+            }
+            break;
+        case "close":
+            openClose(id, label ?? `application ${id}`);
             break;
         case "claim-verification":
             await claimVerification(id);
@@ -1664,6 +2087,17 @@ elements.detailActions?.addEventListener("click", (event) => {
 });
 
 elements.detailBody?.addEventListener("click", (event) => {
+    const disbursementButton = event.target.closest("button[data-disbursement-action]");
+    if (disbursementButton) {
+        const action = disbursementButton.dataset.disbursementAction;
+        if (action === "record" && state.detail) {
+            openDisbursementRecord(state.detail);
+        } else if (action === "update" && state.detail) {
+            openDisbursementUpdate(state.detail,
+                Number(disbursementButton.dataset.benefitId));
+        }
+        return;
+    }
     const eligibilityButton = event.target.closest("button[data-eligibility-action]");
     if (eligibilityButton) {
         if (eligibilityButton.dataset.eligibilityAction === "check") {
@@ -1734,6 +2168,7 @@ elements.reasonForm?.addEventListener("submit", submitReasonForm);
 elements.assignForm?.addEventListener("submit", submitAssignForm);
 elements.documentUploadForm?.addEventListener("submit", submitDocumentUpload);
 elements.documentReviewForm?.addEventListener("submit", submitDocumentReview);
+elements.disbursementForm?.addEventListener("submit", submitDisbursementForm);
 
 /* ------------------------------------------------------------------ */
 /* Start-up                                                           */

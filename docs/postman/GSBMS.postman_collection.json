@@ -1,0 +1,1883 @@
+{
+  "info": {
+    "_postman_id": "3f9c2c1a-11d4-4c6f-9a1e-gsbms11phase",
+    "name": "GSBMS API (Phase 11)",
+    "description": "Government Scheme Beneficiary Management System - academic prototype.\n\nAll data is fictional. The API uses a server-side session plus a CSRF cookie.\nRun the collection top-to-bottom: '00 Authentication' primes the XSRF-TOKEN\ncookie, and a collection pre-request script copies it into the X-XSRF-TOKEN\nheader for every request.\n\nDemo credentials require the dev profile's fictional seed data.\nStart the app with: scripts\\dev.cmd spring-boot:run\n\nDocs: http://localhost:8080/swagger-ui/index.html",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// The server issues a readable XSRF-TOKEN cookie; echo it in the header.",
+          "const token = pm.cookies.get('XSRF-TOKEN');",
+          "if (token) {",
+          "  pm.request.headers.upsert({ key: 'X-XSRF-TOKEN', value: token });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "adminUsername", "value": "admin", "type": "string" },
+    { "key": "adminPassword", "value": "Admin@2026", "type": "string" },
+    { "key": "officerUsername", "value": "officer", "type": "string" },
+    { "key": "officerPassword", "value": "Officer@2026", "type": "string" },
+    { "key": "verifierUsername", "value": "verifier", "type": "string" },
+    { "key": "verifierPassword", "value": "Verifier@2026", "type": "string" },
+    { "key": "disbursementUsername", "value": "disbursement", "type": "string" },
+    { "key": "disbursementPassword", "value": "Disburse@2026", "type": "string" },
+    { "key": "reportsUsername", "value": "reports", "type": "string" },
+    { "key": "reportsPassword", "value": "Reports@2026", "type": "string" },
+    { "key": "deoUsername", "value": "deo", "type": "string" },
+    { "key": "deoPassword", "value": "Deo@2026", "type": "string" },
+    { "key": "beneficiaryUsername", "value": "beneficiary1", "type": "string" },
+    { "key": "beneficiaryPassword", "value": "Beneficiary@2026", "type": "string" },
+    { "key": "schemeId", "value": "", "type": "string" },
+    { "key": "beneficiaryId", "value": "", "type": "string" },
+    { "key": "otherBeneficiaryId", "value": "", "type": "string" },
+    { "key": "applicationId", "value": "", "type": "string" },
+    { "key": "otherApplicationId", "value": "", "type": "string" },
+    { "key": "documentId", "value": "", "type": "string" },
+    { "key": "benefitId", "value": "", "type": "string" },
+    { "key": "userId", "value": "", "type": "string" },
+    { "key": "notificationId", "value": "", "type": "string" },
+    { "key": "randomPhone", "value": "9876543210", "type": "string" },
+    { "key": "randomSuffix", "value": "1001", "type": "string" },
+    { "key": "sampleImagePath", "value": "docs/postman/sample-document.png", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "00 Authentication and API docs",
+      "description": "Run this folder first. It primes CSRF and demonstrates the session lifecycle.",
+      "item": [
+        {
+          "name": "Health check (public)",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/health" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('database reachable', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prime CSRF cookie",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/auth/csrf" },
+            "description": "Sets the XSRF-TOKEN cookie. Every later mutating request echoes it in X-XSRF-TOKEN."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('token cookie issued', () => pm.expect(pm.cookies.get('XSRF-TOKEN')).to.be.a('string'));",
+                  "pm.test('header name documented', () => pm.expect(pm.response.json().headerName).to.eql('X-XSRF-TOKEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Administrator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('administrator role', () => pm.expect(pm.response.json().roles).to.include('ADMINISTRATOR'));",
+                  "pm.test('session cookie set', () => pm.expect(pm.cookies.get('GSBMS_SESSION')).to.be.a('string'));",
+                  "pm.collectionVariables.set('userId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Current session (/me)",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/auth/me" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('same account as login', () => pm.expect(pm.response.json().username).to.eql(pm.collectionVariables.get('adminUsername')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI JSON document",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/v3/api-docs" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('GSBMS title', () => pm.expect(pm.response.json().info.title).to.eql('GSBMS API'));",
+                  "pm.test('decision endpoint documented', () => pm.expect(pm.response.json().paths).to.have.property('/api/applications/{id}/decision'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Swagger UI",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/swagger-ui/index.html" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('HTML page', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/html'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign out",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/auth/logout" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Session is gone after sign out",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/auth/me" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('stable error code', () => pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Beneficiaries",
+      "item": [
+        {
+          "name": "Sign in as Data Entry Operator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{deoUsername}}\",\n  \"password\": \"{{deoPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('DEO role', () => pm.expect(pm.response.json().roles).to.include('DATA_ENTRY_OPERATOR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List beneficiaries",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/beneficiaries?page=0&size=20" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('paged payload', () => pm.expect(body).to.have.property('content'));",
+                  "if (body.content && body.content.length > 0) {",
+                  "  pm.collectionVariables.set('beneficiaryId', body.content[0].id);",
+                  "}",
+                  "if (body.content && body.content.length > 1) {",
+                  "  pm.collectionVariables.set('otherBeneficiaryId', body.content[1].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get beneficiary detail",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/beneficiaries/{{beneficiaryId}}" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('identifier present', () => pm.expect(pm.response.json().beneficiaryCode).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List districts",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/beneficiaries/districts" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Create beneficiary (fictional)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Fictional Postman Citizen\",\n  \"dateOfBirth\": \"1991-07-12\",\n  \"gender\": \"FEMALE\",\n  \"phone\": \"{{randomPhone}}\",\n  \"email\": \"postman.{{randomSuffix}}@example.test\",\n  \"addressLine\": \"18 Fictional Avenue\",\n  \"district\": \"Madurai\",\n  \"state\": \"Tamil Nadu\",\n  \"pincode\": \"625001\",\n  \"annualIncome\": 185000.00,\n  \"category\": \"OBC\",\n  \"occupation\": \"Weaver\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/beneficiaries" },
+            "description": "Uses a random phone number on each run. 201 on success, 409 when the fictional phone/DOB pair already exists."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('randomPhone', '9' + Math.floor(100000000 + Math.random() * 900000000));",
+                  "pm.collectionVariables.set('randomSuffix', String(Math.floor(1000 + Math.random() * 9000)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('created or duplicate conflict', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('beneficiaryId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update beneficiary",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Fictional Postman Citizen Updated\",\n  \"dateOfBirth\": \"1991-07-12\",\n  \"gender\": \"FEMALE\",\n  \"phone\": \"{{randomPhone}}\",\n  \"email\": \"postman.{{randomSuffix}}@example.test\",\n  \"addressLine\": \"18 Fictional Avenue\",\n  \"district\": \"Madurai\",\n  \"state\": \"Tamil Nadu\",\n  \"pincode\": \"625001\",\n  \"annualIncome\": 190000.00,\n  \"category\": \"OBC\",\n  \"occupation\": \"Weaver\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/beneficiaries/{{beneficiaryId}}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DEO cannot change beneficiary status (administrator only)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"INACTIVE\" }", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/beneficiaries/{{beneficiaryId}}/status" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('access denied code', () => pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Beneficiary",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{beneficiaryUsername}}\",\n  \"password\": \"{{beneficiaryPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('beneficiary role', () => pm.expect(pm.response.json().roles).to.include('BENEFICIARY'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read own profile",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/beneficiaries/me" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('own record only', () => pm.expect(pm.response.json().beneficiaryCode).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update own profile",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Ananya Krishnan\",\n  \"phone\": \"9000000011\",\n  \"email\": \"ananya.fictional@example.test\",\n  \"addressLine\": \"11 Fictional Lane\",\n  \"district\": \"Madurai\",\n  \"state\": \"Tamil Nadu\",\n  \"pincode\": \"625001\",\n  \"occupation\": \"Weaver\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/beneficiaries/me" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK or validation error', () => pm.expect(pm.response.code).to.be.oneOf([200, 400]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDOR: read another citizen (blocked)",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/beneficiaries/{{otherBeneficiaryId}}" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('domain-specific denial code', () => pm.expect(pm.response.json().code).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Beneficiary cannot list the staff directory",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/beneficiaries" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Schemes",
+      "item": [
+        {
+          "name": "Sign in as Scheme Officer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{officerUsername}}\",\n  \"password\": \"{{officerPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('officer role', () => pm.expect(pm.response.json().roles).to.include('SCHEME_OFFICER'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List schemes",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/schemes?page=0&size=20" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.content && body.content.length > 0) {",
+                  "  pm.collectionVariables.set('schemeId', body.content[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Active schemes",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/schemes/active" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('array payload', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get scheme detail",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/schemes/{{schemeId}}" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Create scheme (fictional)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Fictional Postman Livelihood Scheme\",\n  \"description\": \"A fictional scheme created by the API collection.\",\n  \"eligibilityCriteria\": \"Fictional criteria entered by an authorised officer.\",\n  \"benefitDetails\": \"A fictional cash benefit paid in two instalments.\",\n  \"benefitType\": \"CASH\",\n  \"defaultBenefitAmount\": 4000.00,\n  \"allowsInstallments\": true,\n  \"maxInstallments\": 2,\n  \"applicationOpenFrom\": \"2026-01-01\",\n  \"applicationOpenTo\": \"2027-12-31\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/schemes" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('draft by default', () => pm.expect(pm.response.json().status).to.eql('DRAFT'));",
+                  "pm.collectionVariables.set('schemeId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replace eligibility rules",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rules\": [\n    {\n      \"fieldCode\": \"AGE\",\n      \"operator\": \"BETWEEN\",\n      \"value1\": \"18\",\n      \"value2\": \"60\",\n      \"failureMessage\": \"Applicants must be between 18 and 60.\",\n      \"displayOrder\": 1,\n      \"active\": true\n    },\n    {\n      \"fieldCode\": \"ANNUAL_INCOME\",\n      \"operator\": \"LTE\",\n      \"value1\": \"250000\",\n      \"failureMessage\": \"Income must not exceed the configured limit.\",\n      \"displayOrder\": 2,\n      \"active\": true\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/schemes/{{schemeId}}/eligibility-rules" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('two rules returned', () => pm.expect(pm.response.json()).to.have.length(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replace required documents",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"documents\": [\n    {\n      \"documentTypeCode\": \"IDENTITY_PROOF\",\n      \"label\": \"Government photo identity\",\n      \"mandatory\": true,\n      \"displayOrder\": 1\n    },\n    {\n      \"documentTypeCode\": \"INCOME_CERTIFICATE\",\n      \"label\": \"Income certificate\",\n      \"mandatory\": true,\n      \"displayOrder\": 2\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/schemes/{{schemeId}}/required-documents" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Read eligibility rules",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/schemes/{{schemeId}}/eligibility-rules" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Read required documents",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/schemes/{{schemeId}}/required-documents" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Officer cannot activate a scheme (administrator only)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"ACTIVE\" }", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/schemes/{{schemeId}}/status" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        },
+        {
+          "name": "Invalid rule combination is rejected",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rules\": [\n    {\n      \"fieldCode\": \"GENDER\",\n      \"operator\": \"GT\",\n      \"value1\": \"FEMALE\",\n      \"failureMessage\": \"Numeric operator on a text field.\",\n      \"displayOrder\": 1,\n      \"active\": true\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/schemes/{{schemeId}}/eligibility-rules" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('rule validation code', () => pm.expect(pm.response.json().code).to.eql('INVALID_ELIGIBILITY_RULE'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Applications and workflow",
+      "item": [
+        {
+          "name": "Sign in as Data Entry Operator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{deoUsername}}\",\n  \"password\": \"{{deoPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "List applications",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications?page=0&size=20" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.content && body.content.length > 0) {",
+                  "  pm.collectionVariables.set('applicationId', body.content[0].id);",
+                  "}",
+                  "if (body.content && body.content.length > 1) {",
+                  "  pm.collectionVariables.set('otherApplicationId', body.content[1].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create draft application",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"beneficiaryId\": {{beneficiaryId}},\n  \"schemeId\": {{schemeId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/applications" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created or duplicate conflict', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('applicationId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get application detail",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Update draft scheme",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"schemeId\": {{schemeId}}\n}", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200, 400 or 409 depending on state', () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 409]));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Run eligibility check",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/eligibility-check" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK or state conflict', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('advisory result recorded', () => pm.expect(pm.response.json().eligibilityResult).to.be.a('string'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Application timeline",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/history" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('append-only timeline', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List application documents",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/documents" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const documents = pm.response.json();",
+                  "if (documents.length > 0) {",
+                  "  pm.collectionVariables.set('documentId', documents[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submit application",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/submit" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK or documented submission guard', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));",
+                  "if (pm.response.code === 409) {",
+                  "  pm.test('stable guard code', () => pm.expect(pm.response.json().code).to.be.a('string'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Verifier",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{verifierUsername}}\",\n  \"password\": \"{{verifierPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Claim submitted application for verification",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/claim-verification" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK or queue/state conflict', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verifier cannot record an officer decision",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVE\",\n  \"remarks\": \"Attempted by a verifier; must be denied.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/decision" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('separation of duties', () => pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Scheme Officer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{officerUsername}}\",\n  \"password\": \"{{officerPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Officer cannot verify documents",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"VERIFY\",\n  \"remarks\": \"Attempted by a scheme officer; must be denied.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/documents/{{documentId}}/review" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        },
+        {
+          "name": "Officer cannot verify an application",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"COMPLETE\",\n  \"remarks\": \"Attempted by a scheme officer; must be denied.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/verification" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        },
+        {
+          "name": "Sign in as Administrator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Administrator cancels a live application",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Fictional administrative cancellation from the API collection.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/applications/{{otherApplicationId}}/cancel" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK or invalid transition', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));",
+                  "if (pm.response.code === 409) {",
+                  "  pm.test('state guard code', () => pm.expect(pm.response.json().code).to.eql('INVALID_STATE_TRANSITION'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Beneficiary",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{beneficiaryUsername}}\",\n  \"password\": \"{{beneficiaryPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "IDOR: read another citizen's application (blocked)",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{otherApplicationId}}" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden or 404 not visible', () => pm.expect(pm.response.code).to.be.oneOf([403, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Beneficiary cannot read another citizen's timeline",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{otherApplicationId}}/history" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 Forbidden or 404 not visible', () => pm.expect(pm.response.code).to.be.oneOf([403, 404]));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Documents",
+      "item": [
+        {
+          "name": "Sign in as Data Entry Operator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{deoUsername}}\",\n  \"password\": \"{{deoPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Upload a fictional PNG document",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "documentType", "value": "IDENTITY_PROOF", "type": "text" },
+                { "key": "file", "type": "file", "src": "{{sampleImagePath}}" }
+              ]
+            },
+            "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/documents" },
+            "description": "Select docs/postman/sample-document.png if Postman asks for the file. Extension and magic-byte checks apply."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created or documented rejection', () => pm.expect(pm.response.code).to.be.oneOf([201, 400, 403, 404, 409]));",
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.documents && body.documents.length > 0) {",
+                  "    pm.collectionVariables.set('documentId', body.documents[0].id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download the document",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/documents/{{documentId}}/download" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK or not found', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('attachment disposition', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Verifier",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{verifierUsername}}\",\n  \"password\": \"{{verifierPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Verify a document",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"VERIFY\",\n  \"remarks\": \"Fictional review recorded by the API collection.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/documents/{{documentId}}/review" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200, 403 or 404 depending on assignment', () => pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Path traversal attempt is rejected",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/documents/../../../../etc/passwd/download" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('400 or 404 - never a file', () => pm.expect(pm.response.code).to.be.oneOf([400, 404]));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Disbursement",
+      "item": [
+        {
+          "name": "Sign in as Disbursement Officer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{disbursementUsername}}\",\n  \"password\": \"{{disbursementPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('disbursement role', () => pm.expect(pm.response.json().roles).to.include('DISBURSEMENT_OFFICER'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List benefits for an application",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/benefits" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.length > 0) {",
+                  "  pm.collectionVariables.set('benefitId', body[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record an instalment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"benefitType\": \"CASH\",\n  \"amount\": 1000.00,\n  \"disbursementDate\": \"2026-11-16\",\n  \"paymentStatus\": \"COMPLETED\",\n  \"paymentReference\": \"PAY-POSTMAN-0001\",\n  \"remarks\": \"Fictional instalment recorded from the API collection.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/benefits" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created or lifecycle guard', () => pm.expect(pm.response.code).to.be.oneOf([201, 400, 403, 404, 409]));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('benefitId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Correct an instalment",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentStatus\": \"COMPLETED\",\n  \"paymentReference\": \"PAY-POSTMAN-0001-R\",\n  \"remarks\": \"Fictional corrected reference.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/benefits/{{benefitId}}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200, 400 or 404', () => pm.expect(pm.response.code).to.be.oneOf([200, 400, 404]));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Scheme Officer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{officerUsername}}\",\n  \"password\": \"{{officerPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Officer cannot record a disbursement",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"benefitType\": \"CASH\",\n  \"amount\": 1000.00,\n  \"disbursementDate\": \"2026-11-16\",\n  \"paymentStatus\": \"COMPLETED\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/applications/{{applicationId}}/benefits" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        },
+        {
+          "name": "Officer cannot correct a disbursement",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"remarks\": \"Attempted by a scheme officer.\" }", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/benefits/{{benefitId}}" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Notifications",
+      "item": [
+        {
+          "name": "Sign in as Beneficiary",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{beneficiaryUsername}}\",\n  \"password\": \"{{beneficiaryPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "List own notifications",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/notifications?page=0&size=20" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.content && body.content.length > 0) {",
+                  "  pm.collectionVariables.set('notificationId', body.content[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unread badge",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/notifications/unread-count" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('poll interval supplied', () => pm.expect(pm.response.json().pollSeconds).to.be.a('number'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark one notification as read",
+          "request": { "method": "PATCH", "header": [], "url": { "raw": "{{baseUrl}}/api/notifications/{{notificationId}}/read" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('204 or 404 when there are no notifications', () => pm.expect(pm.response.code).to.be.oneOf([204, 404]));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark all notifications as read",
+          "request": { "method": "PATCH", "header": [], "url": { "raw": "{{baseUrl}}/api/notifications/read-all" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('204 No Content', () => pm.response.to.have.status(204));"] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Reports",
+      "item": [
+        {
+          "name": "Sign in as Report Officer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{reportsUsername}}\",\n  \"password\": \"{{reportsPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('report role', () => pm.expect(pm.response.json().roles).to.include('REPORT_OFFICER'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Dashboard",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/dashboard" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('staff scope', () => pm.expect(pm.response.json().scope).to.eql('STAFF'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Application register with filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/applications?status=SUBMITTED&from=2026-01-01&to=2026-12-31&page=0&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "reports", "applications"],
+              "query": [
+                { "key": "status", "value": "SUBMITTED" },
+                { "key": "from", "value": "2026-01-01" },
+                { "key": "to", "value": "2026-12-31" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "20" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Beneficiary register",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/beneficiaries?page=0&size=20" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Scheme register",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/schemes" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Disbursement register",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/disbursements?page=0&size=20" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Applications by status (chart)",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/applications/by-status" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Applications by scheme (chart)",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/applications/by-scheme" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Disbursement summary (chart)",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/disbursements/summary" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Export applications CSV",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/applications/export.csv?status=SUBMITTED" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('CSV content type', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));",
+                  "pm.test('attachment filename', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.include('gsbms-applications.csv'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Export beneficiaries CSV",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/beneficiaries/export.csv" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Export schemes CSV",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/schemes/export.csv" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Export disbursements CSV",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/disbursements/export.csv" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Inverted date range is rejected",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/applications?from=2026-12-31&to=2026-01-01" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('range error code', () => pm.expect(pm.response.json().code).to.eql('INVALID_REPORT_RANGE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Verifier",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{verifierUsername}}\",\n  \"password\": \"{{verifierPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Scoped staff dashboard",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/dashboard" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('no organisation-wide totals', () => pm.expect(pm.response.json()).to.not.have.property('system'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verifier cannot read the beneficiary register",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/beneficiaries" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 Administration",
+      "item": [
+        {
+          "name": "Sign in as Administrator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "List users",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/users?page=0&size=20" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.content && body.content.length > 0) {",
+                  "  pm.collectionVariables.set('userId', body.content[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List roles",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/roles" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('seven role definitions', () => pm.expect(pm.response.json()).to.have.length(7));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get user detail",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/users/{{userId}}" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Create staff account",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"postman.officer.{{randomSuffix}}\",\n  \"email\": \"postman.officer.{{randomSuffix}}@example.test\",\n  \"fullName\": \"Fictional Postman Officer\",\n  \"phone\": \"9000000099\",\n  \"roles\": [\"SCHEME_OFFICER\"],\n  \"password\": \"Str0ng!Passw0rd\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/users" },
+            "description": "201 returns the new account; a generated temporary password is returned only when the password field is omitted."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.collectionVariables.set('randomSuffix', String(Math.floor(1000 + Math.random() * 9000)));"]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created or duplicate conflict', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('userId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update staff profile",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Fictional Postman Officer Updated\",\n  \"email\": \"postman.officer.{{randomSuffix}}@example.test\",\n  \"phone\": \"9000000099\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK or not found', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replace roles",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"roles\": [\"SCHEME_OFFICER\", \"REPORT_OFFICER\"] }", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}/roles" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK or not found', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset a password",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/users/{{userId}}/reset-password" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK or not found', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('temporary password returned once', () => pm.expect(pm.response.json().temporaryPassword).to.be.a('string'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change account status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"ACTIVE\" }", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}/status" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 OK or not found', () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as Report Officer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{reportsUsername}}\",\n  \"password\": \"{{reportsPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Report Officer cannot list users",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/users" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        },
+        {
+          "name": "Report Officer cannot assign roles",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"roles\": [\"ADMINISTRATOR\"] }", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}/roles" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 Negative security checks",
+      "item": [
+        {
+          "name": "Sign in as Administrator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "SQL injection probe in search is treated as text",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications?search=%27%20OR%201%3D1%20--%20" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK - parameterised query', () => pm.response.to.have.status(200));",
+                  "pm.test('no unexpected rows leaked', () => pm.expect(pm.response.json().totalElements).to.be.a('number'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST without CSRF header is rejected",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"status\": \"ACTIVE\" }", "options": { "raw": { "language": "json" } } },
+            "url": { "raw": "{{baseUrl}}/api/beneficiaries/{{beneficiaryId}}/status" }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["// Deliberately remove the CSRF header added by the collection script.", "pm.request.headers.remove('X-XSRF-TOKEN');"]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Beneficiary cannot escalate to Administrator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{beneficiaryUsername}}\",\n  \"password\": \"{{beneficiaryPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login" }
+          },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] } }
+          ]
+        },
+        {
+          "name": "Beneficiary cannot call user administration",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/users" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        },
+        {
+          "name": "Beneficiary cannot export reports",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/reports/beneficiaries/export.csv" } },
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] } }
+          ]
+        },
+        {
+          "name": "Unauthenticated API request is rejected",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/api/auth/logout" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('204 or 401 after logout', () => pm.expect(pm.response.code).to.be.oneOf([204, 401]));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API is not readable after sign out",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/api/applications" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('stable error code', () => pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Reports &amp; Analytics — GSBMS</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/components.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<div class="app-shell">
+    <aside id="sidebar" class="sidebar">
+        <div class="sidebar__brand">
+            <a class="sidebar__brand-link" href="/app.html">
+                <img src="/assets/logo.svg" alt="" width="38" height="38">
+                <span>
+                    <span class="sidebar__brand-title">GSBMS</span>
+                    <span class="sidebar__brand-subtitle">Beneficiary management</span>
+                </span>
+            </a>
+        </div>
+        <nav id="sidebar-nav" class="sidebar__nav" aria-label="Primary navigation"></nav>
+        <div class="sidebar__footer">
+            <p class="sidebar__note">Academic prototype<br>Fictional data only</p>
+        </div>
+    </aside>
+
+    <div class="app-main">
+        <header class="topbar">
+            <div class="row row--tight">
+                <button id="mobile-menu-button" class="icon-button" type="button"
+                        aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
+                    <span aria-hidden="true">☰</span>
+                </button>
+                <h1 id="page-title" class="topbar__title">Reports &amp; Analytics</h1>
+            </div>
+            <div class="topbar__user">
+                <span class="topbar__identity">
+                    <span id="user-name" class="topbar__name"></span>
+                    <span id="user-role" class="topbar__role"></span>
+                </span>
+                <button id="logout-button" class="btn btn--secondary btn--sm" type="button">Sign out</button>
+            </div>
+        </header>
+
+        <main id="main" class="page">
+            <section class="page-heading">
+                <div>
+                    <p class="page-heading__eyebrow">Management Information System</p>
+                    <h2>Scheme &amp; Beneficiary Reports</h2>
+                    <p class="muted">Live aggregates and filterable registers drawn directly from the database.</p>
+                </div>
+                <div class="row">
+                    <button id="refresh-btn" class="btn btn--secondary" type="button">Refresh data</button>
+                </div>
+            </section>
+
+            <div id="loading" class="muted small">Loading reports…</div>
+            <div id="error-alert" class="alert alert--danger" hidden></div>
+
+            <!-- Filters -->
+            <section id="filter-card" class="card mt-4" hidden>
+                <div class="card__header">
+                    <div>
+                        <h3>Report filters</h3>
+                        <p class="muted small">Filters apply to the active register and to CSV export.</p>
+                    </div>
+                </div>
+                <form id="filter-form" class="filter-bar mt-3">
+                    <div class="field">
+                        <label for="filter-from">From date</label>
+                        <input id="filter-from" class="input" type="date">
+                    </div>
+                    <div class="field">
+                        <label for="filter-to">To date</label>
+                        <input id="filter-to" class="input" type="date">
+                    </div>
+                    <div class="field">
+                        <label for="filter-scheme">Scheme</label>
+                        <select id="filter-scheme" class="select">
+                            <option value="">All schemes</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="filter-status">Status</label>
+                        <select id="filter-status" class="select">
+                            <option value="">All statuses</option>
+                        </select>
+                    </div>
+                    <div class="field filter-bar__grow">
+                        <label for="filter-search">Search</label>
+                        <input id="filter-search" class="input" type="search"
+                               placeholder="Application, beneficiary, scheme…">
+                    </div>
+                    <div class="filter-bar__actions">
+                        <button class="btn btn--primary" type="submit">Apply filters</button>
+                        <button id="reset-btn" class="btn btn--secondary" type="button">Reset</button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Aggregate KPI cards (global report roles) -->
+            <div id="kpi-grid" class="grid grid--4 stat-grid mt-4" hidden>
+                <section class="card stat-card">
+                    <p class="stat-card__label">Total Beneficiaries</p>
+                    <p id="kpi-beneficiaries" class="stat-card__value">—</p>
+                    <p id="kpi-beneficiaries-sub" class="stat-card__meta"></p>
+                </section>
+                <section class="card stat-card">
+                    <p class="stat-card__label">Active Schemes</p>
+                    <p id="kpi-schemes" class="stat-card__value">—</p>
+                    <p id="kpi-schemes-sub" class="stat-card__meta"></p>
+                </section>
+                <section class="card stat-card">
+                    <p class="stat-card__label">Total Applications</p>
+                    <p id="kpi-applications" class="stat-card__value">—</p>
+                    <p id="kpi-applications-sub" class="stat-card__meta"></p>
+                </section>
+                <section class="card stat-card">
+                    <p class="stat-card__label">Disbursed Funds</p>
+                    <p id="kpi-disbursed-amt" class="stat-card__value stat-card__value--small">—</p>
+                    <p class="stat-card__meta">completed payments</p>
+                </section>
+            </div>
+
+            <!-- Aggregate charts (global report roles) -->
+            <div id="aggregate-grid" class="grid grid--2 mt-4" hidden>
+                <section class="card">
+                    <div class="card__header">
+                        <div>
+                            <h3>Applications by lifecycle status</h3>
+                            <p class="muted small">Every operational queue at a glance.</p>
+                        </div>
+                    </div>
+                    <div id="status-chart-wrapper" class="mt-3"></div>
+                </section>
+                <section class="card">
+                    <div class="card__header">
+                        <div>
+                            <h3>Disbursements by payment status</h3>
+                            <p class="muted small">Instalments recorded and their value.</p>
+                        </div>
+                    </div>
+                    <div id="disbursement-chart-wrapper" class="mt-3"></div>
+                </section>
+            </div>
+
+            <!-- Register -->
+            <section id="register-card" class="card mt-5" hidden>
+                <div class="card__header">
+                    <div>
+                        <h3 id="register-title">Application register</h3>
+                        <p id="register-subtitle" class="muted small"></p>
+                    </div>
+                    <div class="row">
+                        <button id="export-btn" class="btn btn--secondary btn--sm" type="button" hidden>
+                            Export CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div id="tab-bar" class="tab-bar mt-3" role="tablist" aria-label="Report type"></div>
+
+                <div id="register-loading" class="muted small mt-3" hidden>Loading register…</div>
+                <div id="register-error" class="alert alert--danger mt-3" hidden></div>
+
+                <div id="table-wrapper" class="table-wrap mt-3" hidden>
+                    <table class="data-table" aria-labelledby="register-title">
+                        <thead id="register-head"></thead>
+                        <tbody id="register-body"></tbody>
+                    </table>
+                </div>
+
+                <div id="register-empty" class="empty-state mt-4" hidden>
+                    <p class="empty-state__title">No records match these filters</p>
+                    <p class="empty-state__body">Adjust the dates, scheme or status and try again.</p>
+                </div>
+
+                <div id="pagination" class="pagination mt-4" hidden>
+                    <button id="prev-btn" class="btn btn--secondary btn--sm" type="button">← Previous</button>
+                    <p id="page-info" class="muted small"></p>
+                    <button id="next-btn" class="btn btn--secondary btn--sm" type="button">Next →</button>
+                </div>
+            </section>
+
+            <section id="export-note" class="callout mt-4" hidden>
+                <p class="strong">Report access</p>
+                <p class="small">Exports are available to report officers and administrators. The export
+                    contains at most 5,000 rows and reflects the filters above.</p>
+            </section>
+        </main>
+    </div>
+</div>
+
+<div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+<script type="module" src="/js/pages/reports.js"></script>
+</body>
+</html>

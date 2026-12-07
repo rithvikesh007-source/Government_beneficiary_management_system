@@ -1,8 +1,6 @@
 package com.gsbms.service;
 
 import com.gsbms.repository.SchemeRepository;
-import java.time.Year;
-import java.time.ZoneOffset;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
 
@@ -16,13 +14,15 @@ import org.springframework.stereotype.Service;
 public class SchemeCodeAllocator {
 
     private final SchemeRepository schemeRepository;
+    private final BusinessDate businessDate;
 
-    public SchemeCodeAllocator(SchemeRepository schemeRepository) {
+    public SchemeCodeAllocator(SchemeRepository schemeRepository, BusinessDate businessDate) {
         this.schemeRepository = schemeRepository;
+        this.businessDate = businessDate;
     }
 
     public String nextCode() {
-        int year = Year.now(ZoneOffset.UTC).getValue();
+        int year = businessDate.today().getYear();
         String prefix = "SCH-" + year + "-";
         long existing = schemeRepository.countBySchemeCodeStartingWith(prefix);
         for (long sequence = existing + 1; sequence < existing + 10_000; sequence++) {

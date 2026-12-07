@@ -457,6 +457,81 @@
     </form>
 </dialog>
 
+<!-- Record or correct a disbursement instalment -->
+<dialog id="disbursement-dialog" class="dialog" aria-labelledby="disbursement-dialog-title">
+    <form id="disbursement-form" class="dialog__form" method="dialog" novalidate>
+        <header class="dialog__header">
+            <div>
+                <h2 id="disbursement-dialog-title">Record disbursement</h2>
+                <p id="disbursement-dialog-subtitle" class="muted small"></p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="disbursement-dialog"
+                    aria-label="Close dialog">X</button>
+        </header>
+        <div class="dialog__body">
+            <div id="disbursement-alert" class="alert alert--danger" role="alert" hidden></div>
+            <input id="disbursement-application-id" type="hidden">
+            <input id="disbursement-benefit-id" type="hidden">
+            <input id="disbursement-mode" type="hidden">
+
+            <div class="grid grid--2">
+                <div class="field">
+                    <label for="disbursement-type">Benefit type <span class="required-mark">*</span></label>
+                    <select id="disbursement-type" name="benefitType" class="select" required>
+                        <option value="CASH">Cash</option>
+                        <option value="KIT">Kit</option>
+                        <option value="SERVICE">Service</option>
+                        <option value="SCHOLARSHIP">Scholarship</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="disbursement-status">Payment status <span class="required-mark">*</span></label>
+                    <select id="disbursement-status" name="paymentStatus" class="select" required>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="PENDING">Pending</option>
+                        <option value="PARTIAL">Partial</option>
+                        <option value="FAILED">Failed</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid--2 mt-4">
+                <div class="field">
+                    <label for="disbursement-amount">Amount (INR) <span class="required-mark">*</span></label>
+                    <input id="disbursement-amount" name="amount" class="input" type="number"
+                           min="0.01" step="0.01" inputmode="decimal" required>
+                    <p id="disbursement-amount-hint" class="hint"></p>
+                </div>
+                <div class="field">
+                    <label for="disbursement-date">Disbursement date <span class="required-mark">*</span></label>
+                    <input id="disbursement-date" name="disbursementDate" class="input" type="date" required>
+                    <p class="hint">Pending or failed payments may be dated in the future.</p>
+                </div>
+            </div>
+
+            <div class="field mt-4">
+                <label for="disbursement-reference">Payment reference</label>
+                <input id="disbursement-reference" name="paymentReference" class="input" type="text"
+                       maxlength="80" placeholder="Transaction, voucher or kit issue reference">
+            </div>
+
+            <div class="field mt-4">
+                <label for="disbursement-remarks">Remarks</label>
+                <textarea id="disbursement-remarks" name="remarks" class="textarea"
+                          rows="3" maxlength="500"></textarea>
+            </div>
+        </div>
+        <footer class="dialog__footer">
+            <button class="btn btn--secondary" type="button" data-close-dialog="disbursement-dialog">
+                Cancel
+            </button>
+            <button id="disbursement-submit" class="btn btn--primary" type="submit">
+                Record disbursement
+            </button>
+        </footer>
+    </form>
+</dialog>
+
 <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 <script type="module" src="/js/pages/applications.js"></script>
 </body>

@@ -27,7 +27,6 @@ import com.gsbms.security.AppUserDetails;
 import com.gsbms.security.CurrentUser;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -59,15 +58,18 @@ public class SchemeService {
     private final UserAccountRepository userAccountRepository;
     private final SchemeCodeAllocator schemeCodeAllocator;
     private final AuditService auditService;
+    private final BusinessDate businessDate;
 
     public SchemeService(SchemeRepository schemeRepository,
                          UserAccountRepository userAccountRepository,
                          SchemeCodeAllocator schemeCodeAllocator,
-                         AuditService auditService) {
+                         AuditService auditService,
+                         BusinessDate businessDate) {
         this.schemeRepository = schemeRepository;
         this.userAccountRepository = userAccountRepository;
         this.schemeCodeAllocator = schemeCodeAllocator;
         this.auditService = auditService;
+        this.businessDate = businessDate;
     }
 
     @Transactional(readOnly = true)
@@ -314,7 +316,7 @@ public class SchemeService {
                 scheme.getApplicationOpenFrom(),
                 scheme.getApplicationOpenTo(),
                 scheme.getStatus(),
-                scheme.acceptsApplications(LocalDate.now(ZoneOffset.UTC)),
+                scheme.acceptsApplications(businessDate.today()),
                 scheme.getUpdatedAt());
     }
 
@@ -340,7 +342,7 @@ public class SchemeService {
                 scheme.getApplicationOpenFrom(),
                 scheme.getApplicationOpenTo(),
                 scheme.getStatus(),
-                scheme.acceptsApplications(LocalDate.now(ZoneOffset.UTC)),
+                scheme.acceptsApplications(businessDate.today()),
                 creator == null ? null : creator.getFullName(),
                 scheme.getCreatedAt(),
                 scheme.getUpdatedAt(),

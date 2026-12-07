@@ -1,7 +1,9 @@
 package com.gsbms.repository;
 
 import com.gsbms.domain.enums.ApplicationStatus;
+import com.gsbms.domain.enums.EligibilityResult;
 import com.gsbms.entity.Application;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -10,6 +12,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -46,6 +49,15 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
             "assignedOfficer", "decidedBy"})
     @Query("select a from Application a where a.id = :id")
     Optional<Application> findWorkflowDetailById(@Param("id") Long id);
+
+    /**
+     * Serialises disbursement writes for one application. The row lock makes
+     * the next instalment number and the cumulative amount checks safe when two
+     * disbursement officers act at the same time.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Application a where a.id = :id")
+    Optional<Application> findForUpdateById(@Param("id") Long id);
 
     /**
      * Duplicate guard that can exclude the row being edited. Only non-terminal
@@ -225,6 +237,94 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
             group by a.status
             """)
     List<StatusCount> countGroupedByStatus();
+
+    /**
+     * Filtered application register. {@code scope} is one of {@code ALL},
+     * {@code VERIFIER}, {@code OFFICER} or {@code DISBURSEMENT}; the service
+     * derives it from the caller's role so a staff member cannot widen their
+     * own view by changing a query parameter.
+     */
+    @EntityGraph(attributePaths = {"beneficiary", "scheme", "assignedVerifier", "assignedOfficer"})
+    @Query("""
+            select a from Application a
+            join a.beneficiary b
+            join a.scheme s
+            where (:query = ''
+                   or lower(a.applicationNo) like lower(concat('%', :query, '%'))
+                   or lower(b.fullName) like lower(concat('%', :query, '%'))
+                   or lower(b.beneficiaryCode) like lower(concat('%', :query, '%'))
+                   or lower(s.name) like lower(concat('%', :query, '%'))
+                   or lower(s.schemeCode) like lower(concat('%', :query, '%')))
+              and (:status is null or a.status = :status)
+              and (:schemeId is null or s.id = :schemeId)
+              and (:eligibility is null or a.eligibilityResult = :eligibility)
+              and (:from is null or a.createdAt >= :from)
+              and (:to is null or a.createdAt < :to)
+              and (
+                    :scope = 'ALL'
+                    or (:scope = 'VERIFIER'
+                        and (a.assignedVerifier.id = :staffId
+                             or (a.assignedVerifier is null and a.status in :verifierQueue)))
+                    or (:scope = 'OFFICER'
+                        and (a.assignedOfficer.id = :staffId
+                             or (a.assignedOfficer is null and a.status in :officerQueue)))
+                    or (:scope = 'DISBURSEMENT' and a.status in :disbursementQueue)
+              )
+            order by a.createdAt desc
+            """)
+    Page<Application> searchReport(@Param("query") String query,
+                                   @Param("status") ApplicationStatus status,
+                                   @Param("schemeId") Long schemeId,
+                                   @Param("eligibility") EligibilityResult eligibility,
+                                   @Param("from") Instant from,
+                                   @Param("to") Instant to,
+                                   @Param("scope") String scope,
+                                   @Param("staffId") Long staffId,
+                                   @Param("verifierQueue") Collection<ApplicationStatus> verifierQueue,
+                                   @Param("officerQueue") Collection<ApplicationStatus> officerQueue,
+                                   @Param("disbursementQueue") Collection<ApplicationStatus> disbursementQueue,
+                                   Pageable pageable);
+
+    long countByBeneficiaryIdAndStatusIn(Long beneficiaryId,
+                                         Collection<ApplicationStatus> statuses);
+
+    long countByAssignedVerifierIdAndStatusIn(Long verifierId,
+                                              Collection<ApplicationStatus> statuses);
+
+    long countByStatusInAndAssignedVerifierIsNull(Collection<ApplicationStatus> statuses);
+
+    long countByAssignedOfficerIdAndStatusIn(Long officerId,
+                                             Collection<ApplicationStatus> statuses);
+
+    long countByStatusInAndAssignedOfficerIsNull(Collection<ApplicationStatus> statuses);
+
+    /** Scheme report: application totals per scheme within an optional date range. */
+    @Query("""
+            select a.scheme.id as schemeId,
+                   count(a) as total,
+                   sum(case when a.status in :approvedStatuses then 1 else 0 end) as approved,
+                   sum(case when a.status = :disbursedStatus then 1 else 0 end) as disbursed
+            from Application a
+            where (:from is null or a.createdAt >= :from)
+              and (:to is null or a.createdAt < :to)
+            group by a.scheme.id
+            """)
+    List<SchemeTotals> schemeTotals(
+            @Param("approvedStatuses") Collection<ApplicationStatus> approvedStatuses,
+            @Param("disbursedStatus") ApplicationStatus disbursedStatus,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
+    /** Projection for {@link #schemeTotals}. */
+    interface SchemeTotals {
+        Long getSchemeId();
+
+        long getTotal();
+
+        Long getApproved();
+
+        Long getDisbursed();
+    }
 
     /** Report aggregate: applications per scheme and state. */
     @Query("""

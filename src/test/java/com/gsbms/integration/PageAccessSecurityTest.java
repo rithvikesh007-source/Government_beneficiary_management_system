@@ -84,6 +84,29 @@ class PageAccessSecurityTest {
     }
 
     @Test
+    @DisplayName("Operational staff can open the shared reports page")
+    @WithMockUser(roles = "VERIFIER")
+    void verifierCanOpenReportsPage() throws Exception {
+        mockMvc.perform(get("/pages/shared/reports.html")).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A beneficiary is redirected away from the reports page")
+    @WithMockUser(roles = "BENEFICIARY")
+    void beneficiaryCannotOpenReportsPage() throws Exception {
+        mockMvc.perform(get("/pages/shared/reports.html"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/pages/shared/403.html"));
+    }
+
+    @Test
+    @DisplayName("Any signed-in role can open their notifications page")
+    @WithMockUser(roles = "BENEFICIARY")
+    void beneficiaryCanOpenNotificationsPage() throws Exception {
+        mockMvc.perform(get("/pages/shared/notifications.html")).andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("Unauthenticated page requests are sent to the sign-in page")
     void anonymousPageRequestRedirectsToSignIn() throws Exception {
         mockMvc.perform(get("/pages/admin/users.html"))

@@ -25,7 +25,10 @@ disbursement, notifications and reporting.
 | 6 | Application workflow | **Complete** |
 | 7 | Document management | **Complete** |
 | 8 | Eligibility engine | **Complete** |
-| 9—12 | Disbursement, reports, tests, deployment | In progress |
+| 9 | Benefit disbursement | **Complete** |
+| 10 | Notifications and reports | **Complete** |
+| 11 | Full test suite, security hardening, API documentation | **Complete** |
+| 12 | Deployment and runbook | Pending |
 
 Detailed plan and design decisions: [`docs/00-project-plan.md`](docs/00-project-plan.md).
 Phase tracking: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
@@ -120,6 +123,9 @@ data is skipped automatically if any user account already exists.
 | `beneficiary1` | `Beneficiary@2026` | Beneficiary (Ananya Krishnan) |
 | `beneficiary2` | `Beneficiary@2026` | Beneficiary (Vikram Desai) |
 
+A copy-paste version with per-role capabilities and a seeded walkthrough is in
+[`docs/demo-accounts.md`](docs/demo-accounts.md).
+
 Sign-in, public beneficiary registration, administrator user management,
 beneficiary records, the scheme catalogue and the application workflow are
 available through the web application. Staff accounts are created by an
@@ -128,15 +134,21 @@ administrator; beneficiary accounts can self-register while the
 their own schemes; data entry operators create drafts on a citizen's behalf.
 Verifiers claim submitted applications and officers claim verified ones; the
 administrator assigns or reassigns either stage and can cancel an application
-with a recorded reason. See
-[`docs/06-application-workflow.md`](docs/06-application-workflow.md).
+with a recorded reason. Disbursement officers record instalments against
+approved applications within the scheme's configured entitlement and limits,
+and administrators close finished claims. See
+[`docs/06-application-workflow.md`](docs/06-application-workflow.md) and
+[`docs/09-benefit-disbursement.md`](docs/09-benefit-disbursement.md).
 
 ---
 
 ## Verifying the build
 
 ```powershell
-# Compile and run the full test suite
+# Full build: compile, all tests, JaCoCo coverage report and the executable JAR
+scripts\dev.cmd verify
+
+# Compile and run the full test suite without packaging
 scripts\dev.cmd test
 
 # Or run individual suites
@@ -146,6 +158,14 @@ scripts\dev.cmd test -Dtest=DemoDataSeederTest
 scripts\dev.cmd test -Dtest=ApplicationWorkflowTest
 scripts\dev.cmd test -Dtest=DocumentManagementTest
 scripts\dev.cmd test -Dtest=EligibilityManagementTest
+scripts\dev.cmd test -Dtest=DisbursementManagementTest
+scripts\dev.cmd test -Dtest=NotificationAndReportTest
+scripts\dev.cmd test -Dtest=PageAccessSecurityTest
+scripts\dev.cmd test -Dtest=SeparationOfDutiesTest
+scripts\dev.cmd test -Dtest=OpenApiDocumentationTest
+
+# Unit tests only
+scripts\dev.cmd test -Dtest=PasswordPolicyTest,BusinessDateTest,ReportCsvWriterTest,EligibilityRuleEvaluatorTest,EligibilityRuleValidatorTest
 
 # Health check against a running instance
 curl.exe http://localhost:8080/api/health
@@ -164,6 +184,30 @@ Expected health response:
 }
 ```
 
+The Phase 11 acceptance run is **159 tests, 0 failures, 0 errors, 0 skipped**
+with service-layer line coverage of **92.4 %**. Reports:
+
+| Output | Location |
+|---|---|
+| Surefire results | `target/surefire-reports/` |
+| JaCoCo HTML / CSV | `target/site/jacoco/index.html`, `target/site/jacoco/jacoco.csv` |
+| Phase 11 build log | `target/phase11-verify.log` |
+
+### API documentation
+
+With the application running in `dev`:
+
+| Resource | URL |
+|---|---|
+| Swagger UI | <http://localhost:8080/swagger-ui/index.html> |
+| OpenAPI JSON | <http://localhost:8080/v3/api-docs> |
+| Curated reference | [`docs/01-api-reference.md`](docs/01-api-reference.md) |
+
+Both docs endpoints are public in `dev` and disabled in `prod`; the business API
+remains session-protected in every profile. A 106-request Postman collection
+(login, CSRF handling, every role and negative security cases) lives in
+[`docs/postman/`](docs/postman/).
+
 ---
 
 ## Configuration
@@ -175,6 +219,7 @@ Expected health response:
 | `DB_URL` | local `gsbms` schema | |
 | `DB_USERNAME` | `gsbms_app` | Least-privilege account |
 | `DB_PASSWORD` | dev value | Must be overridden outside dev |
+| `APP_BUSINESS_ZONE` | `Asia/Kolkata` | Business calendar for scheme windows, reports and payment dates |
 | `APP_UPLOAD_DIR` | `./storage/uploads` | Outside the web root |
 | `APP_DOC_MAX_MB` | `5` | Per-file upload limit |
 | `APP_SESSION_TIMEOUT` | `30m` | |
@@ -245,16 +290,23 @@ SE_project/
 
 ---
 
-## Known limitations at Phase 8
+## Known limitations at Phase 11
 
+- Audit events and typed system settings are persisted and audited, but there is
+  no HTTP read/update controller for them in this prototype; the database
+  tooling documented in the deployment guide is the only access path.
 - Files are stored on the local filesystem; there is no object store or virus
   scanner in this prototype.
 - Automated eligibility is advisory. It evaluates the beneficiary's current
   record with a flat AND of configured rules; there are no OR groups, and it
   never records an official decision.
-- Disbursement records, notification centre and reporting dashboards are
-  delivered in Phases 9-10. The disbursement officer currently sees a read-only
-  approved queue.
+- Disbursement records are administrative only: no bank transfer or payment
+  gateway is called.
+- In-app notifications are refreshed by polling every 30 seconds by default;
+  there is no WebSocket or e-mail channel.
+- Report figures are live database queries. There is no data warehouse,
+  scheduled snapshot or official statutory return format.
+- CSV exports are generated in memory and capped at 5,000 rows per download.
 - `database/schema.sql` is a development reset script, not a versioned migration set.
 - Scheme configuration replaces the whole rule or document set rather than
   editing individual rows.
@@ -272,6 +324,12 @@ SE_project/
 | [`docs/06-application-workflow.md`](docs/06-application-workflow.md) | Application lifecycle, queues, guards, endpoints and tests |
 | [`docs/07-document-management.md`](docs/07-document-management.md) | Private uploads, versioning, review decisions, downloads and tests |
 | [`docs/08-eligibility-engine.md`](docs/08-eligibility-engine.md) | Advisory rule evaluation, persisted explanations, blocking, permissions and tests |
+| [`docs/09-benefit-disbursement.md`](docs/09-benefit-disbursement.md) | Instalment rules, entitlement guards, payment states, permissions and tests |
+| [`docs/10-notifications-and-reports.md`](docs/10-notifications-and-reports.md) | Notification ownership, role-shaped dashboards, report filters, CSV safety and permissions |
+| [`docs/01-api-reference.md`](docs/01-api-reference.md) | Auth/CSRF, roles, error contract, enums, every endpoint group and known limitations |
+| [`docs/03-test-plan-and-results.md`](docs/03-test-plan-and-results.md) | Test inventory, separation-of-duties matrix, Postman map, results and coverage |
+| [`docs/demo-accounts.md`](docs/demo-accounts.md) | Copy-paste demo credentials, role scopes and a seeded walkthrough |
+| [`docs/postman/GSBMS.postman_collection.json`](docs/postman/GSBMS.postman_collection.json) | 106-request collection covering every role and negative security case |
 | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) | Phase checklist, file inventory and verification logs |
 
 ---

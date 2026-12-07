@@ -19,6 +19,13 @@ app:
   upload-dir: ${APP_UPLOAD_DIR}
   seed-demo-data: false
 
+# API documentation is a development aid only; never expose it in production.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 logging:
   level:
     root: WARN

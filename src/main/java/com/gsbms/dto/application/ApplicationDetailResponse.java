@@ -2,6 +2,7 @@ package com.gsbms.dto.application;
 
 import com.gsbms.domain.enums.ApplicationStatus;
 import com.gsbms.domain.enums.EligibilityResult;
+import com.gsbms.dto.disbursement.DisbursementSummaryResponse;
 import com.gsbms.dto.document.DocumentResponse;
 import java.time.Instant;
 import java.util.List;
@@ -30,7 +31,8 @@ public record ApplicationDetailResponse(
         Instant createdAt,
         Instant updatedAt,
         List<DocumentResponse> documents,
-        List<ApplicationHistoryResponse> history
+        List<ApplicationHistoryResponse> history,
+        DisbursementSummaryResponse disbursement
 ) {
 
     /** Minimal reference to a staff actor. */

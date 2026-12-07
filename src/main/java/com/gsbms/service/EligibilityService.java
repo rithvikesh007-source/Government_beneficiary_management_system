@@ -12,7 +12,6 @@ import com.gsbms.entity.SchemeEligibilityRule;
 import com.gsbms.repository.SystemSettingRepository;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -36,11 +35,14 @@ public class EligibilityService {
 
     private final ObjectMapper objectMapper;
     private final SystemSettingRepository systemSettingRepository;
+    private final BusinessDate businessDate;
 
     public EligibilityService(ObjectMapper objectMapper,
-                              SystemSettingRepository systemSettingRepository) {
+                              SystemSettingRepository systemSettingRepository,
+                              BusinessDate businessDate) {
         this.objectMapper = objectMapper;
         this.systemSettingRepository = systemSettingRepository;
+        this.businessDate = businessDate;
     }
 
     /** Evaluates every active rule without touching the application. */
@@ -85,7 +87,7 @@ public class EligibilityService {
      */
     public EligibilityAssessment apply(Application application) {
         EligibilityAssessment assessment = assess(application.getScheme(),
-                application.getBeneficiary(), LocalDate.now(ZoneOffset.UTC));
+                application.getBeneficiary(), businessDate.today());
         application.setEligibilityResult(assessment.result());
         application.setEligibilityCheckedAt(assessment.checkedAt());
         application.setEligibilityDetails(toJson(assessment));

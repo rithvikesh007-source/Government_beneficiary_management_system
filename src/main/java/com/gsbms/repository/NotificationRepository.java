@@ -3,6 +3,7 @@ package com.gsbms.repository;
 import com.gsbms.entity.Notification;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,6 +17,11 @@ import org.springframework.stereotype.Repository;
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
     Page<Notification> findByUserAccountIdOrderByCreatedAtDesc(Long userAccountId, Pageable pageable);
+
+    Page<Notification> findByUserAccountIdAndReadFalseOrderByCreatedAtDesc(
+            Long userAccountId, Pageable pageable);
+
+    Optional<Notification> findByIdAndUserAccountId(Long id, Long userAccountId);
 
     List<Notification> findTop20ByUserAccountIdOrderByCreatedAtDesc(Long userAccountId);
 

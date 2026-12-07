@@ -1,8 +1,6 @@
 package com.gsbms.service;
 
 import com.gsbms.repository.ApplicationRepository;
-import java.time.Year;
-import java.time.ZoneOffset;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
 
@@ -16,13 +14,16 @@ import org.springframework.stereotype.Service;
 public class ApplicationCodeAllocator {
 
     private final ApplicationRepository applicationRepository;
+    private final BusinessDate businessDate;
 
-    public ApplicationCodeAllocator(ApplicationRepository applicationRepository) {
+    public ApplicationCodeAllocator(ApplicationRepository applicationRepository,
+                                    BusinessDate businessDate) {
         this.applicationRepository = applicationRepository;
+        this.businessDate = businessDate;
     }
 
     public String nextCode() {
-        int year = Year.now(ZoneOffset.UTC).getValue();
+        int year = businessDate.today().getYear();
         String prefix = "APP-" + year + "-";
         long existing = applicationRepository.countByApplicationNoStartingWith(prefix);
         for (long sequence = existing + 1; sequence < existing + 1_000_000; sequence++) {

@@ -19,7 +19,6 @@ import com.gsbms.security.CurrentUser;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -51,6 +50,7 @@ public class AuthService {
     private final PasswordPolicy passwordPolicy;
     private final AuditService auditService;
     private final BeneficiaryCodeAllocator beneficiaryCodeAllocator;
+    private final BusinessDate businessDate;
 
     public AuthService(AuthenticationManager authenticationManager,
                        UserAccountRepository userAccountRepository,
@@ -60,7 +60,8 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        PasswordPolicy passwordPolicy,
                        AuditService auditService,
-                       BeneficiaryCodeAllocator beneficiaryCodeAllocator) {
+                       BeneficiaryCodeAllocator beneficiaryCodeAllocator,
+                       BusinessDate businessDate) {
         this.authenticationManager = authenticationManager;
         this.userAccountRepository = userAccountRepository;
         this.beneficiaryRepository = beneficiaryRepository;
@@ -70,6 +71,7 @@ public class AuthService {
         this.passwordPolicy = passwordPolicy;
         this.auditService = auditService;
         this.beneficiaryCodeAllocator = beneficiaryCodeAllocator;
+        this.businessDate = businessDate;
     }
 
     /** Result of a successful sign-in or registration. */
@@ -102,7 +104,7 @@ public class AuthService {
         passwordPolicy.validate(username, request.password(), request.confirmPassword(),
                 "password", "confirmPassword");
 
-        int age = Period.between(request.dateOfBirth(), LocalDate.now(ZoneOffset.UTC)).getYears();
+        int age = Period.between(request.dateOfBirth(), businessDate.today()).getYears();
         if (age < 0 || age > 120) {
             throw ApiException.badRequest("INVALID_DATE_OF_BIRTH",
                     "Date of birth must correspond to an age between 0 and 120 years.");

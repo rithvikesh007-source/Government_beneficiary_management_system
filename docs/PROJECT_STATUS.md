@@ -1,6 +1,6 @@
 # GSBMS — Project Status
 
-Last updated: 2026-11-15
+Last updated: 2026-11-16
 
 ## Phase checklist
 
@@ -22,9 +22,9 @@ Last updated: 2026-11-15
 | 6 | Application workflow | Complete | Drafts, submission guards, role queues, claims, verification, corrections, decisions, assignment, cancellation |
 | 7 | Document management | Complete | Private storage, validation, SHA-256, versioning, authorised download, per-document review |
 | 8 | Eligibility engine | Complete | Typed advisory rule evaluation, persisted explanation, blocking guard, re-check endpoint, workspace panel |
-| 9 | Benefit disbursement | Pending | |
-| 10 | Notifications + reports | Pending | |
-| 11 | Full test suite + API documentation | Pending | |
+| 9 | Benefit disbursement | Complete | Instalment recording, entitlement and limit guards, payment-state tracking, corrections, history/audit/notifications, administrator closure |
+| 10 | Notifications + reports | Complete | Notification centre, role-shaped dashboard, filtered registers, aggregates and CSV export |
+| 11 | Full test suite + API documentation | Complete | 159 tests green; service coverage 92.4%; OpenAPI/Swagger, Postman collection and API reference |
 | 12 | Deployment and runbook | Pending | |
 
 ## Phase 1 file inventory
@@ -411,20 +411,236 @@ Last updated: 2026-11-15
 | Missing text detail fails the condition instead of silently passing | Pass |
 | Re-check permissions and the closed-state guard are enforced | Pass |
 | Timeline and audit rows are written for each evaluation | Pass |
-| Full test suite | Pass — 81 tests, 0 failures, 0 errors |
+| Full test suite | Pass – 81 tests, 0 failures, 0 errors |
+
+## Phase 9 file inventory
+
+### Backend
+
+| File | Purpose |
+|---|---|
+| `service/DisbursementService.java` | Recording and correction rules, entitlement/instalment/amount/date guards, row-locked instalment allocation, status recomputation, history, audit and beneficiary notifications |
+| `controller/BenefitController.java` | `GET`/`POST /api/applications/{id}/benefits` and `PATCH /api/benefits/{id}` |
+| `dto/disbursement/RecordDisbursementRequest.java` | New instalment request with amount, date, payment status and text limits |
+| `dto/disbursement/UpdateDisbursementRequest.java` | Partial correction request |
+| `dto/disbursement/DisbursementResponse.java` | One instalment, including the recording officer |
+| `dto/disbursement/DisbursementSummaryResponse.java` | Aggregate totals, limits, next instalment, action hint, advisory note and records |
+| `dto/application/CloseApplicationRequest.java` | Optional reason for administrative closure |
+| `dto/application/ApplicationDetailResponse.java` | Role-scoped `disbursement` summary on application detail |
+| `service/ApplicationWorkflowService.java` | Embeds the summary in detail responses and adds administrator `close()` |
+| `controller/ApplicationController.java` | `POST /api/applications/{id}/close` restricted to administrators |
+| `repository/ApplicationRepository.java` | `findForUpdateById` with `PESSIMISTIC_WRITE` for safe instalment allocation |
+| `repository/BenefitRepository.java` | Instalment listing with the recording officer fetched |
+
+No schema change was required; the Phase 2 `benefits` table already carries the
+unique instalment key, amount check and indexes.
+
+### Frontend
+
+| File | Purpose |
+|---|---|
+| `static/pages/shared/applications.html` | Disbursement record/update dialog |
+| `static/js/pages/applications.js` | Disbursement panel, totals, instalment table, record/update actions, payment badges, close action and role gating |
+
+### Tests and documentation
+
+| File | Purpose |
+|---|---|
+| `src/test/java/com/gsbms/integration/DisbursementManagementTest.java` | 13 integration tests for recording, totals, limits, dates, corrections, permissions, lifecycle guards, read scoping, closure and end-to-end approval-to-payment |
+| `docs/09-benefit-disbursement.md` | Rules, permissions, API, error codes, trail, UI and test guide |
+
+## Verification log (Phase 9)
+
+| Check | Result |
+|---|---|
+| Instalments accumulate to `PARTIALLY_DISBURSED`, then `DISBURSED` at the entitlement | Pass – `DisbursementManagementTest` |
+| Instalment numbers are derived sequentially and history is ordered | Pass |
+| Single-payment scheme completes and rejects a further record | Pass |
+| Instalment limit rejects an extra record while a payment is pending | Pass |
+| Amount cap reports the remaining schedulable amount | Pass |
+| `PENDING`/`PARTIAL` do not count as paid; correction to `COMPLETED` advances the claim | Pass |
+| Future dates rejected for completed/partial payments, allowed for pending | Pass |
+| Zero, over-precision, missing status and missing date rejected | Pass |
+| Correction recalculation, `NO_CHANGES`, over-entitlement correction and type/amount change | Pass |
+| Null and zero entitlement blocked with a clear error and panel warning | Pass |
+| Only `DISBURSEMENT_OFFICER` writes; every other role receives 403 | Pass |
+| Unapproved, rejected, withdrawn, cancelled, closed and already-disbursed states receive 409 | Pass |
+| Historical `APPROVED` rows remain disbursable | Pass |
+| Read scoping for owner, other beneficiary, admin, reports, DEO, verifier and assigned/officer | Pass |
+| Closed claims stay readable but reject records and corrections | Pass |
+| Administrator closure rules, double closure, terminal closure and freeze | Pass |
+| End-to-end flow reaches the payment queue and finishes `DISBURSED` | Pass |
+| Manual browser check of the panel, record/update dialogs, validation errors and administrator close action | Pass |
+| Full test suite | Pass – 94 tests, 0 failures, 0 errors |
+
+## Phase 10 file inventory
+
+### Backend
+
+| File | Purpose |
+|---|---|
+| `controller/NotificationController.java` | Paged notification list, unread count, mark-one-read and mark-all-read |
+| `service/NotificationQueryService.java` | Ownership-scoped notification reads and updates |
+| `controller/ReportController.java` | Role-shaped `GET /api/reports/dashboard`, register, aggregate and CSV endpoints with method-level role rules |
+| `service/ReportService.java` | Role-shaped dashboard, scoped registers, scheme performance, date validation and exports |
+| `service/ReportCsvWriter.java` | UTF-8 BOM, RFC 4180 quoting and formula-injection neutralisation |
+| `service/BusinessDate.java` | Configurable `app.business-zone` calendar shared by reports and workflow checks |
+| `dto/report/*` | Dashboard, queue, register and aggregate response records |
+| `dto/notification/*` | Notification and unread-count response records |
+| `repository/ApplicationRepository.java` | `searchReport`, queue counts and `schemeTotals` |
+| `repository/BeneficiaryRepository.java` | `searchReport` with district, category, status and date filters |
+| `repository/BenefitRepository.java` | `searchReport`, beneficiary/scheme sums and payment-status summary |
+
+### Frontend
+
+| File | Purpose |
+|---|---|
+| `static/pages/shared/reports.html` + `js/pages/reports.js` | Tabbed registers, filters, KPI cards, bar charts, pagination and CSV download |
+| `static/pages/shared/notifications.html` + `js/pages/notifications.js` | Notification table, unread filter and read actions |
+| `static/app.html` + `js/pages/app.js` | Role-shaped dashboard, work-queue cards and the notification panel |
+| `static/css/components.css` | Tab bar, queue cards, notification panel, charts and empty-state text |
+| `static/js/core/shell.js` | Reports and notifications navigation entries |
+
+### Tests and documentation
+
+| File | Purpose |
+|---|---|
+| `src/test/java/com/gsbms/integration/NotificationAndReportTest.java` | 10 integration tests for notification ownership, dashboard shapes, register scoping and filters, date validation, CSV escaping and export permissions |
+| `src/test/java/com/gsbms/integration/PageAccessSecurityTest.java` | Reports and notifications page access |
+| `src/test/java/com/gsbms/integration/ApplicationWorkflowTest.java` | Business-calendar boundary now resolved through `BusinessDate` |
+| `docs/10-notifications-and-reports.md` | Notification, dashboard, report, CSV and permissions guide |
+
+## Verification log (Phase 10)
+
+| Check | Result |
+|---|---|
+| Notifications list only the signed-in user's rows | Pass — `NotificationAndReportTest` |
+| Another user's notification cannot be read or marked read | Pass — `404 NOTIFICATION_NOT_FOUND` |
+| Mark-one-read, mark-all-read and unread count reflect persisted state | Pass |
+| Unread count exposes the configured poll interval | Pass — 30 seconds by default |
+| Beneficiary dashboard contains only self-scoped counts and received amount | Pass |
+| Administrator and report-officer dashboards include system totals | Pass |
+| Operational staff receive queue counters without global figures | Pass |
+| Application register applies status, scheme, eligibility, text and date filters | Pass |
+| Application register honours verifier, officer and disbursement scope | Pass |
+| Beneficiary, scheme and disbursement reports reject roles outside their matrix | Pass |
+| Inverted date ranges return `400 INVALID_REPORT_RANGE` | Pass |
+| CSV starts with a UTF-8 BOM and quotes commas and embedded quotes | Pass |
+| Formula-leading cells receive the apostrophe prefix | Pass |
+| CSV exports apply the visible filters and reject non-report roles | Pass |
+| Reports page is staff-only; notifications page is open to every signed-in role | Pass — `PageAccessSecurityTest` |
+| Business-calendar day boundary fixes the earlier UTC failure | Pass |
+| Full test suite | Pass — 107 tests, 0 failures, 0 errors |
+
+## Phase 11 file inventory
+
+### Build, configuration and security
+
+| File | Purpose |
+|---|---|
+| `pom.xml` | Adds springdoc-openapi 2.8.13 and JaCoCo 0.8.13 (`prepare-agent`, `report` at `verify`, no failing threshold) |
+| `src/main/java/com/gsbms/config/OpenApiConfig.java` | OpenAPI title/version/description plus session-cookie and `X-XSRF-TOKEN` security schemes |
+| `src/main/java/com/gsbms/config/SecurityConfig.java` | Public GET matchers for `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html`; business routes stay protected |
+| `src/main/resources/application-prod.yml` | `springdoc.api-docs.enabled=false` and `springdoc.swagger-ui.enabled=false` |
+
+### Unit tests (35)
+
+| File | Purpose |
+|---|---|
+| `src/test/java/com/gsbms/service/PasswordPolicyTest.java` | 7 tests: character classes, length bounds, username reuse, confirmation mismatch |
+| `src/test/java/com/gsbms/service/BusinessDateTest.java` | 4 tests: `Asia/Kolkata` zone, UTC day flip, inclusive/exclusive date bounds |
+| `src/test/java/com/gsbms/service/ReportCsvWriterTest.java` | 7 tests: BOM, CRLF, RFC 4180 quoting and formula-injection prefix |
+| `src/test/java/com/gsbms/service/EligibilityRuleEvaluatorTest.java` | 8 tests: every rule field/operator, case-insensitive text, missing and malformed rules |
+| `src/test/java/com/gsbms/service/EligibilityRuleValidatorTest.java` | 9 tests: valid/invalid operator-field combinations, numeric parsing, indexed errors |
+
+### Security and documentation tests
+
+| File | Purpose |
+|---|---|
+| `src/test/java/com/gsbms/integration/SeparationOfDutiesTest.java` | 14 tests: scheme officer cannot verify, verifier cannot decide, disbursement officer cannot approve, DEO cannot advance, beneficiary IDOR, report officer read-only, administrator-only user/role/assignment |
+| `src/test/java/com/gsbms/integration/OpenApiDocumentationTest.java` | 3 tests: OpenAPI JSON, Swagger UI reachability, business endpoints still `401` without a session |
+
+### Documentation and API collection
+
+| File | Purpose |
+|---|---|
+| `docs/01-api-reference.md` | Auth/CSRF flow, roles, error contract, enums, every endpoint group, dashboard/CSV rules and known limitations |
+| `docs/03-test-plan-and-results.md` | Test inventory, separation-of-duties matrix, Postman folder map, Phase 11 results and coverage |
+| `docs/postman/GSBMS.postman_collection.json` | 106 requests in 10 ordered folders with a collection-level CSRF pre-request script |
+| `docs/postman/GSBMS.postman_environment.json` | Local host and fictional demo credentials |
+| `docs/postman/sample-document.png` | Upload fixture for the document requests |
+
+## Verification log (Phase 11)
+
+| Check | Result |
+|---|---|
+| Full `verify` build | Pass — **BUILD SUCCESS**, 159 tests, 0 failures, 0 errors, 0 skipped, 01:10 min |
+| Unit tests | Pass — 35 tests across five new classes |
+| Separation of duties | Pass — 14 negative role/IDOR tests with distinct domain error codes |
+| OpenAPI document | Pass — `/v3/api-docs` returns `200` with title `GSBMS API`, version `0.1.0` and the two security schemes |
+| Swagger UI | Pass — `/swagger-ui/index.html` served; `/swagger-ui.html` redirects; docs disabled in `prod` |
+| Protected API boundary unchanged | Pass — business endpoints return `401 UNAUTHENTICATED` without a session |
+| Service-layer line coverage | **92.4 %** (2,422 / 2,621), target ≥ 80 % |
+| Service-layer branch coverage | 73.1 % (776 / 1,062) |
+| Overall line coverage | 91.8 % (4,089 / 4,456) |
+| Coverage report | `target/site/jacoco/index.html`, `target/site/jacoco/jacoco.csv` |
+| Build log | `target/phase11-verify.log` |
+| Postman collection | 106 requests, 10 folders; JSON validated with `ConvertFrom-Json` |
+| API reference drift check | `CSRF_TOKEN_INVALID` and `AUTHENTICATION_FAILED` documented from the actual handlers |
+
+## Practical feature check (running application)
+
+Run on 2026-11-16 against the `dev` profile at `http://localhost:8080` with a
+scripted end-to-end harness (`target/feature-check.ps1`, log in
+`target/feature-check.log`, machine-readable results in
+`target/feature-check-results.json`). The harness signs in as every demo role
+and drives the real HTTP API and protected pages, including negative and
+separation-of-duties cases. The database was dumped to
+`target/demo-backup-before-check.sql` before the check and restored afterwards;
+the restored demo database has 8 users, 10 beneficiaries, 6 schemes,
+16 applications, 36 documents, 5 benefits and 17 notifications.
+
+| Group | Checks | Result |
+|---|---|---|
+| Public endpoints and OpenAPI/Swagger | 3 | Pass |
+| Authentication, CSRF, session and account linking | 43 | Pass |
+| Administrator: users, roles, self-guards, registers and CSV exports | 33 | Pass |
+| Beneficiary and scheme master data | 22 | Pass |
+| Applications, eligibility, assignment, verification, decisions and closure | 32 | Pass |
+| Documents: upload, validation, download, review, versioning and correction | 16 | Pass |
+| Disbursements: instalments, entitlement limits, correction and summary | 7 | Pass |
+| Beneficiary self-service, IDOR blocks and notifications | 14 | Pass |
+| Page access rules and logout | 7 | Pass |
+| **Total** | **177** | **All pass** |
+
+The exercise found documentation drift rather than application defects:
+
+- The self-protection guards and `LAST_ADMINISTRATOR` return `409`, not `403`.
+- Document validation returns `400` for `DOCUMENT_TYPE_NOT_ALLOWED`,
+  `DOCUMENT_TYPE_MISMATCH`, `DOCUMENT_CONTENT_INVALID` and the service-level
+  `DOCUMENT_TOO_LARGE`; the servlet multipart limit returns `413 FILE_TOO_LARGE`.
+- Withdrawal is allowed only from `DRAFT` and `NEEDS_CORRECTION`, matching the
+  workflow design.
+
+`docs/01-api-reference.md` and `docs/demo-accounts.md` were corrected to match
+the observed behaviour.
 
 ## Next phase
 
-Phase 9 — benefit disbursement: recording instalments against approved
-applications, validating amounts against the scheme's configured benefit and
-instalment limit, tracking `PENDING`/`COMPLETED`/`PARTIAL`/`FAILED` payments,
-keeping the application status in step (`PENDING_DISBURSEMENT`,
-`PARTIALLY_DISBURSED`, `DISBURSED`, `CLOSED`), notifying the beneficiary, and
-covering the workflow with integration tests and documentation.
+Phase 12 — deployment and runbook: produce the production configuration
+checklist, package and run the JAR against a fresh MySQL instance, document
+backup/restore and operational procedures, and record the final acceptance
+walkthrough.
 
 ## Next phase (historical)
 
-Phase 8 — eligibility engine: typed advisory evaluation against the beneficiary
+Phase 9 – benefit disbursement: instalment recording against approved
+applications, entitlement and instalment-limit validation,
+`PENDING`/`PARTIAL`/`COMPLETED`/`FAILED` tracking, lifecycle updates,
+administrator closure, and the accompanying audit trail, notifications, tests
+and documentation.
+
+Phase 8 – eligibility engine: typed advisory evaluation against the beneficiary
 record, persisted result and explanation, a role-scoped re-check endpoint,
 submission blocking with an auditable verdict, and eligibility presentation in
 the application workspace and scheme catalogue.

@@ -113,7 +113,7 @@ permit. The backend re-checks every action; the UI is not the security boundary.
 | PUT | `/api/applications/{id}` | BENEFICIARY, DEO | Change the draft scheme |
 | POST | `/api/applications/{id}/submit` | BENEFICIARY, DEO | Submit a draft |
 | POST | `/api/applications/{id}/resubmit` | BENEFICIARY, DEO | Resubmit after correction |
-| POST | `/api/applications/{id}/withdraw` | BENEFICIARY | Withdraw before verification completes |
+| POST | `/api/applications/{id}/withdraw` | BENEFICIARY | Withdraw a draft or a claim awaiting correction (only `DRAFT`, `NEEDS_CORRECTION`) |
 | POST | `/api/applications/{id}/cancel` | ADMINISTRATOR | Cancel with a mandatory reason |
 | POST | `/api/applications/{id}/claim-verification` | VERIFIER | Self-claim from the verification queue |
 | POST | `/api/applications/{id}/assign-verifier` | ADMINISTRATOR | Assign or reassign a verifier |

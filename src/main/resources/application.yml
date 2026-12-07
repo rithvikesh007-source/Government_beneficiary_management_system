@@ -46,6 +46,7 @@ server:
 
 app:
   version: 0.1.0
+  business-zone: ${APP_BUSINESS_ZONE:Asia/Kolkata}
   upload-dir: ${APP_UPLOAD_DIR:./storage/uploads}
   documents:
     max-size-mb: ${APP_DOC_MAX_MB:5}
@@ -58,3 +59,8 @@ logging:
   level:
     root: INFO
     com.gsbms: INFO
+
+notifications:
+  poll:
+    interval:
+      seconds: 30

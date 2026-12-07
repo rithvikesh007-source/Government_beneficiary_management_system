@@ -1,7 +1,9 @@
 package com.gsbms.repository;
 
+import com.gsbms.domain.enums.BeneficiaryCategory;
 import com.gsbms.domain.enums.BeneficiaryStatus;
 import com.gsbms.entity.Beneficiary;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -67,4 +69,30 @@ public interface BeneficiaryRepository extends JpaRepository<Beneficiary, Long> 
     /** Distinct districts used by the filter controls, sorted alphabetically. */
     @Query("select distinct b.district from Beneficiary b order by b.district asc")
     List<String> findDistinctDistricts();
+
+    /**
+     * Filtered beneficiary register used by reports and CSV export. All
+     * arguments except the paging object are optional; pass an empty string for
+     * text filters and {@code null} for enum/date filters.
+     */
+    @Query("""
+            select b from Beneficiary b
+            where (:query = ''
+                   or lower(b.fullName) like lower(concat('%', :query, '%'))
+                   or lower(b.beneficiaryCode) like lower(concat('%', :query, '%'))
+                   or b.phone like concat('%', :query, '%'))
+              and (:district = '' or lower(b.district) = lower(:district))
+              and (:category is null or b.category = :category)
+              and (:status is null or b.status = :status)
+              and (:from is null or b.registeredAt >= :from)
+              and (:to is null or b.registeredAt < :to)
+            order by b.registeredAt desc, b.id desc
+            """)
+    Page<Beneficiary> searchReport(@Param("query") String query,
+                                   @Param("district") String district,
+                                   @Param("category") BeneficiaryCategory category,
+                                   @Param("status") BeneficiaryStatus status,
+                                   @Param("from") Instant from,
+                                   @Param("to") Instant to,
+                                   Pageable pageable);
 }

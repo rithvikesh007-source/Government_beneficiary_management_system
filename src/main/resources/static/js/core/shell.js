@@ -62,6 +62,10 @@ function navItems(me) {
     if (roles.includes("ADMINISTRATOR")) {
         items.push({ href: "/pages/admin/users.html", label: "User management" });
     }
+    if (roles.some(r => ["ADMINISTRATOR", "REPORT_OFFICER", "SCHEME_OFFICER", "DISBURSEMENT_OFFICER", "VERIFIER", "DATA_ENTRY_OPERATOR"].includes(r))) {
+        items.push({ href: "/pages/shared/reports.html", label: "Reports" });
+    }
+    items.push({ href: "/pages/shared/notifications.html", label: "Notifications" });
     items.push({ href: "/app.html#security", label: "Security" });
     items.push({ href: "/status.html", label: "System status" });
     return items;

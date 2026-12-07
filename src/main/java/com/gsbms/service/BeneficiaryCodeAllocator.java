@@ -1,8 +1,6 @@
 package com.gsbms.service;
 
 import com.gsbms.repository.BeneficiaryRepository;
-import java.time.Year;
-import java.time.ZoneOffset;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
 
@@ -16,13 +14,16 @@ import org.springframework.stereotype.Service;
 public class BeneficiaryCodeAllocator {
 
     private final BeneficiaryRepository beneficiaryRepository;
+    private final BusinessDate businessDate;
 
-    public BeneficiaryCodeAllocator(BeneficiaryRepository beneficiaryRepository) {
+    public BeneficiaryCodeAllocator(BeneficiaryRepository beneficiaryRepository,
+                                    BusinessDate businessDate) {
         this.beneficiaryRepository = beneficiaryRepository;
+        this.businessDate = businessDate;
     }
 
     public String nextCode() {
-        int year = Year.now(ZoneOffset.UTC).getValue();
+        int year = businessDate.today().getYear();
         String prefix = "BEN-" + year + "-";
         long existing = beneficiaryRepository.countByBeneficiaryCodeStartingWith(prefix);
         for (long sequence = existing + 1; sequence < existing + 10_000; sequence++) {

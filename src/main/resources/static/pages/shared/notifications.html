@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Notifications — GSBMS</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/layout.css">
+    <link rel="stylesheet" href="/css/components.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<div class="app-shell">
+    <aside id="sidebar" class="sidebar">
+        <div class="sidebar__brand">
+            <a class="sidebar__brand-link" href="/app.html">
+                <img src="/assets/logo.svg" alt="" width="38" height="38">
+                <span>
+                    <span class="sidebar__brand-title">GSBMS</span>
+                    <span class="sidebar__brand-subtitle">Beneficiary management</span>
+                </span>
+            </a>
+        </div>
+        <nav id="sidebar-nav" class="sidebar__nav" aria-label="Primary navigation"></nav>
+        <div class="sidebar__footer">
+            <p class="sidebar__note">Academic prototype<br>Fictional data only</p>
+        </div>
+    </aside>
+
+    <div class="app-main">
+        <header class="topbar">
+            <div class="row row--tight">
+                <button id="mobile-menu-button" class="icon-button" type="button"
+                        aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
+                    <span aria-hidden="true">☰</span>
+                </button>
+                <h1 id="page-title" class="topbar__title">Notifications</h1>
+            </div>
+            <div class="topbar__user">
+                <span class="topbar__identity">
+                    <span id="user-name" class="topbar__name"></span>
+                    <span id="user-role" class="topbar__role"></span>
+                </span>
+                <button id="logout-button" class="btn btn--secondary btn--sm" type="button">Sign out</button>
+            </div>
+        </header>
+
+        <main id="main" class="page">
+            <section class="page-heading">
+                <div>
+                    <p class="page-heading__eyebrow">In-app messages</p>
+                    <h2>Notifications</h2>
+                    <p class="muted">Application status changes, verification results, and disbursement updates.</p>
+                </div>
+                <div class="row">
+                    <label class="field" style="flex-direction:row;align-items:center;gap:8px">
+                        <input id="unread-only" type="checkbox">
+                        <span>Unread only</span>
+                    </label>
+                    <button id="mark-all-btn" class="btn btn--secondary" type="button">Mark all as read</button>
+                </div>
+            </section>
+
+            <div id="list-loading" class="muted small">Loading notifications…</div>
+            <div id="list-error" class="alert alert--danger" hidden></div>
+
+            <div id="list-container" class="table-wrap mt-4" hidden>
+                <table class="data-table" aria-label="Notifications">
+                    <thead>
+                        <tr>
+                            <th style="width:20px"></th>
+                            <th>Title</th>
+                            <th>Message</th>
+                            <th>Type</th>
+                            <th>Received</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="notif-tbody"></tbody>
+                </table>
+            </div>
+
+            <div id="list-empty" class="empty-state mt-5" hidden>
+                <p class="empty-state__title">No notifications</p>
+                <p class="empty-state__body">You have no notifications yet. They will appear here as your applications are processed.</p>
+            </div>
+
+            <!-- Pagination -->
+            <div id="pagination" class="row mt-4" style="justify-content:center;gap:8px" hidden>
+                <button id="prev-btn" class="btn btn--secondary btn--sm" type="button">← Previous</button>
+                <span id="page-info" class="muted small" style="line-height:36px"></span>
+                <button id="next-btn" class="btn btn--secondary btn--sm" type="button">Next →</button>
+            </div>
+        </main>
+    </div>
+</div>
+
+<div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+<script type="module" src="/js/pages/notifications.js"></script>
+</body>
+</html>

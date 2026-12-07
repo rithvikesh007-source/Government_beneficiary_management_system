@@ -47,6 +47,12 @@
                     <span id="user-name" class="topbar__name"></span>
                     <span id="user-role" class="topbar__role"></span>
                 </span>
+                <!-- Notification Bell -->
+                <button id="notif-bell" class="icon-button" type="button"
+                        aria-label="Notifications" title="Notifications" style="position:relative">
+                    <span aria-hidden="true">🔔</span>
+                    <span id="notif-badge" class="notif-badge" hidden>0</span>
+                </button>
                 <button id="logout-button" class="btn btn--secondary btn--sm" type="button">Sign out</button>
             </div>
         </header>
@@ -68,6 +74,7 @@
                 </div>
             </section>
 
+            <!-- Account stat cards -->
             <div class="grid grid--4 stat-grid">
                 <section class="card stat-card">
                     <p class="stat-card__label">Account status</p>
@@ -91,6 +98,119 @@
                 </section>
             </div>
 
+            <!-- Role-shaped dashboard: personal, queues or organisation totals -->
+            <section id="role-dashboard" class="mt-5" hidden>
+                <div class="card__header" style="margin-bottom:12px">
+                    <div>
+                        <h2>Dashboard</h2>
+                        <p class="muted small">Figures are shown only for the part of the system your role may see.</p>
+                    </div>
+                    <p class="muted small" id="dashboard-date"></p>
+                </div>
+                <div id="dashboard-loading" class="muted small">Loading dashboard data…</div>
+                <div id="dashboard-error" class="alert alert--warning mt-3" hidden></div>
+
+                <!-- Beneficiary personal summary -->
+                <div id="personal-cards" class="grid grid--4 stat-grid" hidden>
+                    <section class="card stat-card">
+                        <p class="stat-card__label">My applications</p>
+                        <p id="pd-total-applications" class="stat-card__value">—</p>
+                        <p id="pd-drafts" class="stat-card__meta">— drafts</p>
+                    </section>
+                    <section class="card stat-card">
+                        <p class="stat-card__label">In progress</p>
+                        <p id="pd-pending" class="stat-card__value">—</p>
+                        <p class="stat-card__meta">awaiting a decision</p>
+                    </section>
+                    <section class="card stat-card">
+                        <p class="stat-card__label">Approved</p>
+                        <p id="pd-approved" class="stat-card__value">—</p>
+                        <p id="pd-rejected" class="stat-card__meta">— rejected</p>
+                    </section>
+                    <section class="card stat-card">
+                        <p class="stat-card__label">Amount received</p>
+                        <p id="pd-received" class="stat-card__value stat-card__value--small">—</p>
+                        <p class="stat-card__meta">completed payments</p>
+                    </section>
+                </div>
+
+                <!-- Staff work queues -->
+                <div id="queue-section" class="mt-4" hidden>
+                    <h3>Your work queues</h3>
+                    <p class="muted small">Counters are limited to the queues your role works on.</p>
+                    <div id="queue-grid" class="queue-grid mt-3"></div>
+                </div>
+
+                <!-- Organisation summary (administrator and report officer only) -->
+                <div id="system-section" class="mt-5" hidden>
+                    <div class="card__header" style="margin-bottom:12px">
+                        <div>
+                            <h3>Organisation summary</h3>
+                            <p class="muted small">Every beneficiary, scheme and application in the system.</p>
+                        </div>
+                    </div>
+                    <div id="dashboard-cards" class="grid grid--4 stat-grid" hidden>
+                        <section class="card stat-card">
+                            <p class="stat-card__label">Total Beneficiaries</p>
+                            <p id="ds-total-beneficiaries" class="stat-card__value">—</p>
+                            <p id="ds-active-beneficiaries" class="stat-card__meta">— active</p>
+                        </section>
+                        <section class="card stat-card">
+                            <p class="stat-card__label">Active Schemes</p>
+                            <p id="ds-active-schemes" class="stat-card__value">—</p>
+                            <p id="ds-total-schemes" class="stat-card__meta">— total</p>
+                        </section>
+                        <section class="card stat-card">
+                            <p class="stat-card__label">Total Applications</p>
+                            <p id="ds-total-applications" class="stat-card__value">—</p>
+                            <p id="ds-pending-applications" class="stat-card__meta">— pending</p>
+                        </section>
+                        <section class="card stat-card">
+                            <p class="stat-card__label">Approved Applications</p>
+                            <p id="ds-approved-applications" class="stat-card__value">—</p>
+                            <p id="ds-rejected-applications" class="stat-card__meta">— rejected</p>
+                        </section>
+                        <section class="card stat-card">
+                            <p class="stat-card__label">Pending Disbursements</p>
+                            <p id="ds-pending-disbursements" class="stat-card__value">—</p>
+                            <p class="stat-card__meta">instalments</p>
+                        </section>
+                        <section class="card stat-card">
+                            <p class="stat-card__label">Completed Disbursements</p>
+                            <p id="ds-completed-disbursements" class="stat-card__value">—</p>
+                            <p class="stat-card__meta">instalments</p>
+                        </section>
+                        <section class="card stat-card">
+                            <p class="stat-card__label">Total Disbursed</p>
+                            <p id="ds-total-disbursed" class="stat-card__value stat-card__value--small">—</p>
+                            <p class="stat-card__meta">completed payments</p>
+                        </section>
+                        <section class="card stat-card">
+                            <p class="stat-card__label">Unread Notifications</p>
+                            <p id="ds-unread-notifs" class="stat-card__value">—</p>
+                            <p class="stat-card__meta">for your account</p>
+                        </section>
+                    </div>
+
+                    <!-- Application status breakdown chart -->
+                    <div id="app-status-section" class="card mt-4" hidden>
+                        <div class="card__header">
+                            <h3>Applications by Status</h3>
+                        </div>
+                        <div id="app-status-table-wrapper"></div>
+                    </div>
+
+                    <!-- Disbursement summary chart -->
+                    <div id="disbursement-section" class="card mt-4" hidden>
+                        <div class="card__header">
+                            <h3>Disbursement Summary</h3>
+                        </div>
+                        <div id="disbursement-table-wrapper"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Role-specific quick links -->
             <div class="grid grid--2 mt-5">
                 <section class="card" aria-labelledby="profile-heading">
                     <div class="card__header">
@@ -204,6 +324,20 @@
 </div>
 
 <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Notification Panel (slide-in) -->
+<div id="notif-panel" class="notif-panel" aria-label="Notifications" hidden>
+    <div class="notif-panel__header">
+        <h3>Notifications</h3>
+        <div class="row row--tight">
+            <button id="notif-mark-all" class="btn btn--secondary btn--sm" type="button">Mark all read</button>
+            <button id="notif-close" class="icon-button" type="button" aria-label="Close notifications">✕</button>
+        </div>
+    </div>
+    <div id="notif-list" class="notif-list"></div>
+</div>
+<div id="notif-backdrop" class="notif-backdrop" hidden></div>
+
 <script type="module" src="/js/pages/app.js"></script>
 </body>
 </html>

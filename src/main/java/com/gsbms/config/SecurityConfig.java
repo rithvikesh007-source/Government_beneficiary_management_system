@@ -94,6 +94,8 @@ public class SecurityConfig {
                     auth.requestMatchers(PUBLIC_PATHS).permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/health", "/api/auth/csrf",
                                     "/api/auth/registration-status").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/v3/api-docs/**",
+                                    "/swagger-ui/**", "/swagger-ui.html").permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register")
                             .permitAll();
 
@@ -105,6 +107,9 @@ public class SecurityConfig {
                                 .requestMatchers("/pages/officer/**").hasRole("SCHEME_OFFICER")
                                 .requestMatchers("/pages/disbursement/**").hasRole("DISBURSEMENT_OFFICER")
                                 .requestMatchers("/pages/reports/**").hasRole("REPORT_OFFICER")
+                                .requestMatchers("/pages/shared/reports.html").hasAnyRole(
+                                        "ADMINISTRATOR", "REPORT_OFFICER", "DATA_ENTRY_OPERATOR",
+                                        "VERIFIER", "SCHEME_OFFICER", "DISBURSEMENT_OFFICER")
                                 .requestMatchers("/pages/shared/**", "/app.html").authenticated();
                     }
 

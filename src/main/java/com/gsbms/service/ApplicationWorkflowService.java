@@ -24,12 +24,14 @@ import com.gsbms.dto.application.ApplicationSchemeResponse;
 import com.gsbms.dto.application.ApplicationSummaryResponse;
 import com.gsbms.dto.application.AssignStaffRequest;
 import com.gsbms.dto.application.CancelApplicationRequest;
+import com.gsbms.dto.application.CloseApplicationRequest;
 import com.gsbms.dto.application.CreateApplicationRequest;
 import com.gsbms.dto.application.DecisionRequest;
 import com.gsbms.dto.application.UpdateApplicationRequest;
 import com.gsbms.dto.application.VerificationRequest;
 import com.gsbms.dto.application.WithdrawApplicationRequest;
 import com.gsbms.dto.common.PageResponse;
+import com.gsbms.dto.disbursement.DisbursementSummaryResponse;
 import com.gsbms.dto.document.DocumentDecisionRequest;
 import com.gsbms.dto.document.DocumentFile;
 import com.gsbms.dto.document.DocumentResponse;
@@ -54,8 +56,6 @@ import com.gsbms.repository.UserAccountRepository;
 import com.gsbms.security.AppUserDetails;
 import com.gsbms.security.CurrentUser;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -130,9 +130,11 @@ public class ApplicationWorkflowService {
     private final SystemSettingRepository systemSettingRepository;
     private final ApplicationCodeAllocator applicationCodeAllocator;
     private final EligibilityService eligibilityService;
+    private final DisbursementService disbursementService;
     private final AuditService auditService;
     private final NotificationService notificationService;
     private final ObjectMapper objectMapper;
+    private final BusinessDate businessDate;
 
     public ApplicationWorkflowService(ApplicationRepository applicationRepository,
                                       ApplicationHistoryRepository historyRepository,
@@ -144,9 +146,11 @@ public class ApplicationWorkflowService {
                                       SystemSettingRepository systemSettingRepository,
                                       ApplicationCodeAllocator applicationCodeAllocator,
                                       EligibilityService eligibilityService,
+                                      DisbursementService disbursementService,
                                       AuditService auditService,
                                       NotificationService notificationService,
-                                      ObjectMapper objectMapper) {
+                                      ObjectMapper objectMapper,
+                                      BusinessDate businessDate) {
         this.applicationRepository = applicationRepository;
         this.historyRepository = historyRepository;
         this.beneficiaryRepository = beneficiaryRepository;
@@ -157,9 +161,11 @@ public class ApplicationWorkflowService {
         this.systemSettingRepository = systemSettingRepository;
         this.applicationCodeAllocator = applicationCodeAllocator;
         this.eligibilityService = eligibilityService;
+        this.disbursementService = disbursementService;
         this.auditService = auditService;
         this.notificationService = notificationService;
         this.objectMapper = objectMapper;
+        this.businessDate = businessDate;
     }
 
     /* ------------------------------------------------------------------ */
@@ -311,7 +317,7 @@ public class ApplicationWorkflowService {
         requireActiveBeneficiary(application.getBeneficiary());
         Scheme scheme = application.getScheme();
         if (scheme.getStatus() != SchemeStatus.ACTIVE
-                || !scheme.acceptsApplications(LocalDate.now(ZoneOffset.UTC))) {
+                || !scheme.acceptsApplications(businessDate.today())) {
             throw ApiException.conflict("SCHEME_NOT_ACCEPTING",
                     "The selected scheme is not accepting applications at this time.");
         }
@@ -375,7 +381,7 @@ public class ApplicationWorkflowService {
         requireActiveBeneficiary(application.getBeneficiary());
         Scheme scheme = application.getScheme();
         if (scheme.getStatus() != SchemeStatus.ACTIVE
-                || !scheme.acceptsApplications(LocalDate.now(ZoneOffset.UTC))) {
+                || !scheme.acceptsApplications(businessDate.today())) {
             throw ApiException.conflict("SCHEME_NOT_ACCEPTING",
                     "The selected scheme is not accepting applications at this time.");
         }
@@ -432,6 +438,44 @@ public class ApplicationWorkflowService {
         notifyBeneficiary(application, NotificationType.SYSTEM, "Application cancelled",
                 "Application " + application.getApplicationNo()
                         + " was cancelled by an administrator.");
+        return toDetail(application);
+    }
+
+    /**
+     * Administrative closure of a finished claim. Only a fully disbursed or
+     * already terminal application may be closed; active work must be cancelled
+     * instead so that its reason is captured.
+     */
+    @Transactional
+    public ApplicationDetailResponse close(Long id, CloseApplicationRequest request) {
+        AppUserDetails current = CurrentUser.require();
+        if (!current.hasRole(RoleCode.ADMINISTRATOR)) {
+            throw forbidden("Only an administrator can close an application.");
+        }
+        Application application = findApplication(id);
+        if (application.getStatus() == ApplicationStatus.CLOSED) {
+            throw ApiException.conflict("APPLICATION_ALREADY_CLOSED",
+                    "Application " + application.getApplicationNo() + " is already closed.");
+        }
+        if (application.getStatus() != ApplicationStatus.DISBURSED
+                && !application.getStatus().isTerminal()) {
+            throw invalidTransition(application, "close");
+        }
+
+        ApplicationStatus previous = application.getStatus();
+        String remarks = normalizeRemarks(request == null ? null : request.reason());
+        application.setStatus(ApplicationStatus.CLOSED);
+        applicationRepository.saveAndFlush(application);
+
+        recordHistory(application, previous, ApplicationStatus.CLOSED,
+                ApplicationAction.CLOSED,
+                remarks == null ? "Application closed by an administrator." : remarks,
+                current, RoleCode.ADMINISTRATOR);
+        auditService.recordCurrent(AuditAction.APPLICATION_CLOSED, "Application", id,
+                previous.name(), ApplicationStatus.CLOSED.name());
+        notifyBeneficiary(application, NotificationType.SYSTEM, "Application closed",
+                "Application " + application.getApplicationNo()
+                        + " was closed by an administrator.");
         return toDetail(application);
     }
 
@@ -1237,6 +1281,10 @@ public class ApplicationWorkflowService {
                 .findTimeline(application.getId()).stream()
                 .map(this::toHistory)
                 .toList();
+        AppUserDetails current = CurrentUser.getOrNull();
+        DisbursementSummaryResponse disbursement = current != null
+                && disbursementService.canView(application, current)
+                ? disbursementService.summaryFor(application) : null;
         return new ApplicationDetailResponse(
                 application.getId(),
                 application.getApplicationNo(),
@@ -1251,7 +1299,7 @@ public class ApplicationWorkflowService {
                         beneficiary.getBeneficiaryCode(),
                         beneficiary.getFullName(),
                         beneficiary.getDateOfBirth(),
-                        beneficiary.getAge(LocalDate.now(ZoneOffset.UTC)),
+                        beneficiary.getAge(businessDate.today()),
                         beneficiary.getGender(),
                         beneficiary.getPhone(),
                         beneficiary.getEmail(),
@@ -1284,7 +1332,8 @@ public class ApplicationWorkflowService {
                 application.getCreatedAt(),
                 application.getUpdatedAt(),
                 documentResponses(application),
-                history);
+                history,
+                disbursement);
     }
 
     private static List<RequiredDocumentResponse> requiredDocumentResponses(Scheme scheme) {
